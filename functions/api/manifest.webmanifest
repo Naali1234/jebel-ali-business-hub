@@ -1,0 +1,24 @@
+{
+  "name": "Jebel Ali Business Hub",
+  "short_name": "JA Business Hub",
+  "description": "Global commodity notice board \u2013 offers and buy requests",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#011C45",
+  "theme_color": "#011C45",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

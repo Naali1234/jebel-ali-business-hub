@@ -74,6 +74,29 @@ CREATE TABLE IF NOT EXISTS settings (
 );
 
 
+-- In-app messages: a thread is between two users, optionally about one ad
+CREATE TABLE IF NOT EXISTS threads (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ad_id INTEGER,                   -- NULL = conversation with the admin
+  ad_title TEXT,
+  user_a INTEGER NOT NULL,         -- who started it
+  user_b INTEGER NOT NULL,         -- seller or admin
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  thread_id INTEGER NOT NULL,
+  sender_id INTEGER NOT NULL,
+  body TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  read_at INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_threads_a ON threads (user_a);
+CREATE INDEX IF NOT EXISTS idx_threads_b ON threads (user_b);
+CREATE INDEX IF NOT EXISTS idx_messages_thread ON messages (thread_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_ads_board ON ads (status, expires_at);
 CREATE INDEX IF NOT EXISTS idx_ads_user ON ads (user_id);
 CREATE INDEX IF NOT EXISTS idx_credits_user ON credits (user_id, status);

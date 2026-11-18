@@ -19,6 +19,8 @@
   let config = { plans: {}, regions: [], pay_links: {}, ad_days: 3, plan_days: 90, free_ads: 3 };
   let me = null;
   let categories = [];
+  let unread = 0;
+  let installPrompt = null;
   const board = { filter: 'all', cat: '', region: '', q: '', page: 0, ads: [], more: false };
 
   // ---------- utils ----------
@@ -51,11 +53,11 @@
   function msg(el, text, ok) {
     if (el) el.innerHTML = text ? `<div class="msg ${ok ? 'ok' : 'err'}">${esc(text)}</div>` : '';
   }
-  function factList(a) {
+  function factList(a, onNote) {
     const isBuy = a.ad_type === 'buy';
     const f = [];
     if (a.origin) f.push(['origin', 'Origin', a.origin]);
-    if (a.region && !isBuy) f.push(['region', 'Market', regionName(a.region)]);
+    if (a.region && !isBuy && !onNote) f.push(['region', 'Market', regionName(a.region)]);
     f.push(['quantity', 'Quantity', a.quantity]);
     if (a.price) f.push(['price', 'Price', a.price]);
     f.push(['location', isBuy ? 'Delivery' : 'Location', a.location]);
@@ -72,8 +74,8 @@
   function noteHTML(a, i) {
     const n = (a.id || i || 0) % 6;
     const isBuy = a.ad_type === 'buy';
-    const facts = factList(a);
-    return `<div class="note-wrap" data-id="${a.id || ''}" ${a.id ? 'role="button" tabindex="0" aria-label="Open details: ' + esc(a.product) + '"' : ''}>
+    const facts = factList(a, true);
+    return `<div class="note-wrap${a.photo ? '' : ' no-photo'}" data-id="${a.id || ''}" ${a.id ? 'role="button" tabindex="0" aria-label="Open details: ' + esc(a.product) + '"' : ''}>
       <span class="pin p${(n + 1) % 6}" aria-hidden="true"></span>
       <article class="note c${n}${a.photo ? '' : ' no-photo'}">
         <div class="note-left">
@@ -127,6 +129,7 @@
             <a class="btn btn-green" href="${waLink(a)}" target="_blank" rel="noopener">WhatsApp ${esc(fmtPhone(a.whatsapp))}</a>
             <a class="btn btn-navy" href="tel:${esc(String(a.whatsapp).replace(/[^\d+]/g, ''))}">Call</a>
             <button class="btn btn-line" id="shareBtn">Share</button>
+            ${me && me.user.id === a.user_id ? '' : `<button class="btn btn-gold" id="msgBtn">✉ Message ${isBuy ? 'buyer' : 'seller'}</button>`}
           </div>
           <div id="shareMsg"></div>
         </div>
@@ -141,6 +144,12 @@
         await navigator.clipboard.writeText(shareUrl);
         msg($('#shareMsg'), 'Link copied — paste it in WhatsApp or email.', true);
       } catch (e) { msg($('#shareMsg'), shareUrl, true); }
+    };
+    const mb = $('#msgBtn');
+    if (mb) mb.onclick = async () => {
+      if (!me) { closeModal(); location.hash = '#/login?next=ad/' + a.id; return; }
+      try { const t = await postJSON('/threads', { ad_id: a.id }); closeModal(); location.hash = '#/messages/' + t.id; }
+      catch (e) { msg($('#shareMsg'), e.message); }
     };
     $('.modal-x').focus();
   }
@@ -411,7 +420,7 @@
     view.innerHTML = `<section class="panel wide">
       <div class="row" style="justify-content:space-between">
         <h2>My account</h2>
-        <div class="row">${me.user.is_admin ? '<a class="btn btn-navy" href="#/admin">Admin</a>' : ''}<a class="btn btn-gold" href="#/post">Post an ad</a><button class="btn btn-line" id="out">Log out</button></div>
+        <div class="row">${me.user.is_admin ? '<a class="btn btn-navy" href="#/admin">Admin</a>' : '<button class="btn btn-navy" id="contactAdmin">✉ Contact admin</button>'}<a class="btn btn-line" href="#/messages">Messages${unread ? ' (' + unread + ')' : ''}</a><a class="btn btn-gold" href="#/post">Post an ad</a><button class="btn btn-line" id="out">Log out</button></div>
       </div>
       <p class="sub">${esc(me.user.name)}${me.user.company ? ' · ' + esc(me.user.company) : ''} · ${esc(fmtPhone(me.user.phone))}</p>
       <div class="balance">
@@ -420,6 +429,7 @@
         <div class="stat"><b>${me.ads.filter((a) => a.status === 'approved' && a.expires_at > Date.now()).length}</b><span>ads live now</span></div>
       </div>
       <div id="m"></div>
+      ${isInstalled() ? '' : '<div class="install-tip">📲 <b>Get the app</b> on your phone, tablet or computer: tap <b>Get the app</b> at the top of the page.</div>'}
       <h3>Buy more ads</h3>
       <p class="small">1. Tap the pay button and pay on Payoneer. 2. Come back and tap “I have paid” with your payment reference. 3. We activate your ads after checking the payment.</p>
       <div class="plans">${planCard('basic')}${planCard('pro')}</div>
@@ -433,6 +443,10 @@
       </tbody></table></div>
     </section>`;
     $('#out').onclick = logout;
+    const ca = $('#contactAdmin');
+    if (ca) ca.onclick = async () => {
+      try { const t = await postJSON('/threads', { admin: true }); location.hash = '#/messages/' + t.id; } catch (e) { msg($('#m'), e.message); }
+    };
     view.querySelectorAll('.payf').forEach((f) => {
       f.onsubmit = async (e) => {
         e.preventDefault();
@@ -446,6 +460,80 @@
     });
   }
 
+  // ---------- messages ----------
+  let chatTimer = null;
+  function timeLabel(ms) {
+    const d = new Date(ms);
+    const today = new Date().toDateString() === d.toDateString();
+    return today ? d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : fmtDate(ms, true) + ' ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  }
+  async function viewMessages() {
+    if (!me) { location.hash = '#/login?next=messages'; return; }
+    let d;
+    try { d = await api('/threads'); } catch (e) { view.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+    view.innerHTML = `<section class="panel">
+      <div class="row" style="justify-content:space-between"><h2>Messages</h2>
+        <div class="row">${me.user.is_admin ? '' : '<button class="btn btn-navy" id="contactAdmin">✉ Contact admin</button>'}<a href="#/account">My account</a></div></div>
+      <p class="sub">Your conversations with ${me.user.is_admin ? 'users' : 'sellers, buyers and the admin'}.</p>
+      <div id="m"></div>
+      <div class="threads">${d.threads.map((t) => `<a class="thread" href="#/messages/${t.id}">
+          <div class="th-top"><b>${esc(t.with_admin ? 'Admin – Jebel Ali Business Hub' : t.other_name)}</b>${t.unread ? `<span class="dot">${t.unread}</span>` : ''}<span class="th-time">${timeLabel(t.updated_at)}</span></div>
+          <div class="th-ad">${esc(t.ad_title || '')}${t.other_company && !t.with_admin ? ' · ' + esc(t.other_company) : ''}</div>
+          <div class="th-last">${esc(t.last_body || 'No messages yet')}</div>
+        </a>`).join('') || '<p class="small">No conversations yet. Tap a note on the board and choose “Message seller”, or contact the admin.</p>'}</div>
+    </section>`;
+    const ca = $('#contactAdmin');
+    if (ca) ca.onclick = async () => {
+      try { const t = await postJSON('/threads', { admin: true }); location.hash = '#/messages/' + t.id; } catch (e) { msg($('#m'), e.message); }
+    };
+  }
+  async function viewChat(id) {
+    if (!me) { location.hash = '#/login?next=messages/' + id; return; }
+    let d;
+    try { d = await api('/threads/' + id); } catch (e) { view.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+    let lastId = 0;
+    const who = d.thread.with_admin ? (me.user.is_admin ? d.other.name : 'Admin – Jebel Ali Business Hub') : d.other.name + (d.other.company ? ' · ' + d.other.company : '');
+    view.innerHTML = `<section class="panel chat">
+      <div class="row" style="justify-content:space-between"><a href="#/messages">← All messages</a>${d.thread.ad_id ? `<a href="#/ad/${d.thread.ad_id}">View ad</a>` : ''}</div>
+      <h2>${esc(who)}</h2>
+      <p class="sub">${esc(d.thread.ad_title || '')}</p>
+      <div class="msgs" id="msgs"></div>
+      <form id="sf" class="send"><label class="sr" for="mt">Message</label><textarea id="mt" rows="2" maxlength="1000" placeholder="Type a message…" required></textarea><button class="btn btn-gold" type="submit">Send</button></form>
+      <div id="m"></div>
+    </section>`;
+    const box = $('#msgs');
+    const add = (list) => {
+      if (!list.length) { if (!lastId) box.innerHTML = '<p class="small">No messages yet. Say hello!</p>'; return; }
+      if (!lastId) box.innerHTML = '';
+      box.insertAdjacentHTML('beforeend', list.map((x) => `<div class="bubble ${x.sender_id === d.me ? 'mine' : ''}"><div>${esc(x.body)}</div><span>${timeLabel(x.created_at)}</span></div>`).join(''));
+      lastId = list[list.length - 1].id;
+      box.scrollTop = box.scrollHeight;
+    };
+    add(d.messages);
+    refreshUnread();
+    const poll = async () => {
+      if (!document.body.contains(box)) { clearInterval(chatTimer); return; }
+      try { const n = await api(`/threads/${id}?after=${lastId}`); add(n.messages); } catch (e) { /* ignore */ }
+    };
+    clearInterval(chatTimer);
+    chatTimer = setInterval(poll, 8000);
+    const send = async () => {
+      const t = $('#mt');
+      const body = t.value.trim();
+      if (!body) return;
+      t.value = '';
+      try { await postJSON(`/threads/${id}/messages`, { body }); await poll(); } catch (e) { msg($('#m'), e.message); t.value = body; }
+    };
+    $('#sf').onsubmit = (e) => { e.preventDefault(); send(); };
+    $('#mt').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+    $('#mt').focus();
+  }
+  async function refreshUnread() {
+    if (!me) { unread = 0; renderAcctBox(); return; }
+    try { unread = (await api('/unread')).unread || 0; } catch (e) { /* ignore */ }
+    renderAcctBox();
+  }
+
   // ---------- admin ----------
   async function viewAdmin() {
     if (!me || !me.user.is_admin) { location.hash = '#/login?next=admin'; return; }
@@ -453,7 +541,7 @@
     try { d = await api('/admin/summary'); } catch (e) { view.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
     const s = d.stats;
     view.innerHTML = `<section class="panel wide">
-      <div class="row" style="justify-content:space-between"><h2>Admin</h2><a href="#/account">My account</a></div>
+      <div class="row" style="justify-content:space-between"><h2>Admin</h2><div class="row"><a class="btn btn-line" href="#/messages">Messages${unread ? ' (' + unread + ')' : ''}</a><a href="#/account">My account</a></div></div>
       <div class="balance">
         <div class="stat"><b>${s.pending_ads}</b><span>ads waiting approval</span></div>
         <div class="stat"><b>${s.pending_payments}</b><span>payments to check</span></div>
@@ -498,14 +586,65 @@
   async function refreshMe() {
     try { const d = await api('/me'); me = d.user ? d : null; } catch (e) { me = null; }
     renderAcctBox();
+    refreshUnread();
   }
   function renderAcctBox() {
     const box = $('#acctBox');
     if (!box) return;
-    box.innerHTML = me ? '<button type="button" id="hdrOut">Log out</button>' : '<a href="#/login">Log in</a>';
+    const inst = isInstalled() ? '' : '<button type="button" id="hdrInstall">📲 <span class="long">Get the app</span><span class="short">App</span></button>';
+    box.innerHTML = inst + (me
+      ? `<a href="#/messages" class="${unread ? 'has-unread' : ''}">✉ Messages${unread ? ` <span class="dot">${unread}</span>` : ''}</a><button type="button" id="hdrOut">Log out</button>`
+      : '<a href="#/login">Log in</a>');
     const b = $('#hdrOut');
     if (b) b.onclick = logout;
+    const ib = $('#hdrInstall');
+    if (ib) ib.onclick = getApp;
   }
+  // ---------- install the app (all devices) ----------
+  function isInstalled() {
+    return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  }
+  function deviceKind() {
+    const ua = navigator.userAgent;
+    const iOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    const safari = /Safari/.test(ua) && !/Chrome|CriOS|Edg|FxiOS|Firefox|OPR/.test(ua);
+    if (iOS) return safari ? 'ios' : 'ios-other';
+    if (/Macintosh/.test(ua) && safari) return 'mac-safari';
+    if (/Android/.test(ua)) return 'android';
+    return 'desktop';
+  }
+  async function getApp() {
+    if (installPrompt) {
+      installPrompt.prompt();
+      try { await installPrompt.userChoice; } catch (e) { /* ignore */ }
+      installPrompt = null;
+      renderAcctBox();
+      return;
+    }
+    const k = deviceKind();
+    const steps = {
+      ios: ['Tap the <b>Share</b> button <span class="key">⬆️</span> at the bottom (iPhone) or top (iPad) of Safari.', 'Scroll down and tap <b>Add to Home Screen</b> <span class="key">➕</span>.', 'Tap <b>Add</b>. The Jebel Ali Business Hub icon appears on your home screen.'],
+      'ios-other': ['Open this page in <b>Safari</b> (iPhone and iPad can only install apps from Safari).', 'Tap <b>Share</b> <span class="key">⬆️</span>, then <b>Add to Home Screen</b>.', 'Tap <b>Add</b>.'],
+      'mac-safari': ['In the Safari menu bar, click <b>File</b>.', 'Click <b>Add to Dock</b>.', 'Click <b>Add</b>. The app appears in your Dock.'],
+      android: ['Tap the browser menu <span class="key">⋮</span> at the top right.', 'Tap <b>Install app</b> or <b>Add to Home screen</b>.', 'Tap <b>Install</b>. The icon appears on your home screen.'],
+      desktop: ['In Chrome or Edge, click the install icon <span class="key">⊕</span> at the right end of the address bar, or open the browser menu <span class="key">⋮</span>.', 'Choose <b>Install Jebel Ali Business Hub</b> (Edge: <b>Apps → Install this site as an app</b>).', 'Click <b>Install</b>. The app opens in its own window with an icon on your desktop.'],
+    }[k];
+    const m = $('#modal');
+    m.innerHTML = `<div class="modal-bg" data-close="1"></div>
+      <section class="modal-card install-card" role="dialog" aria-modal="true" aria-label="Get the app">
+        <button class="modal-x" data-close="1" aria-label="Close">✕</button>
+        <div class="modal-body">
+          <img src="/icon-192.png" alt="" class="install-icon">
+          <h2>Get the Jebel Ali Business Hub app</h2>
+          <p class="sub">Free · works on phone, tablet, laptop and desktop · no app store needed</p>
+          <ol class="install-steps">${steps.map((x) => `<li>${x}</li>`).join('')}</ol>
+          <button class="btn btn-gold" data-close="1">OK</button>
+        </div>
+      </section>`;
+    m.hidden = false;
+    m.onclick = (e) => { if (e.target.closest('[data-close]')) closeModal(); };
+  }
+
   async function logout() {
     try { await postJSON('/logout', {}); } catch (e) { /* ignore */ }
     me = null;
@@ -523,21 +662,29 @@
       return openAd(page.slice(3));
     }
     if (!$('#modal').hidden) closeModal();
+    clearInterval(chatTimer);
     window.scrollTo(0, 0);
     if (page === 'login') return viewLogin(next);
     if (page === 'signup') return viewSignup(next);
     if (page === 'post') return viewPost();
     if (page === 'account') return viewAccount();
     if (page === 'admin') return viewAdmin();
+    if (page === 'messages') return viewMessages();
+    if (page.startsWith('messages/')) return viewChat(page.slice(9));
     return loadBoard(true);
   }
 
   async function start() {
+    if (window.matchMedia('(max-width: 820px)').matches) $('#search').placeholder = 'Search';
     try { config = { ...config, ...(await api('/config')) }; } catch (e) { /* board still loads */ }
     wireNav();
     await Promise.all([refreshMe(), loadCategories(), loadStats()]);
     window.addEventListener('hashchange', route);
     route();
+    setInterval(() => { if (me) refreshUnread(); }, 60000);
   }
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; renderAcctBox(); });
+  window.addEventListener('appinstalled', () => { installPrompt = null; renderAcctBox(); });
+  if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
   start();
 })();
