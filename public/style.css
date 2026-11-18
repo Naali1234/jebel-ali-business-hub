@@ -68,7 +68,7 @@ button, input, select, textarea { font: inherit; }
 .post-short { display: none; }
 
 /* ---------- board ---------- */
-main { flex: 1; padding: 22px 22px 30px; }
+main { flex: 1; padding: 22px 22px 30px 14px; }
 .board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px 20px; }
 @media (max-width: 1599px) { .board { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 1400px) and (min-width: 821px) { .nav-btn { padding: 0 10px; font-size: 13px; } .post-btn { padding: 0 12px; font-size: 13px; } .search { flex-basis: 140px; } }
@@ -256,6 +256,15 @@ table.list th, table.list td { text-align: left; padding: 10px 8px; border-botto
 .note.no-photo .note-left { width: 100%; }
 .note.no-photo { aspect-ratio: auto; min-height: 0; }
 .note-wrap.no-photo { width: min(100%, 300px); justify-self: center; align-self: start; }
+/* 25-26: on laptop/iPad/desktop notes start at the left and a note without a photo is about 2/3 width */
+@media (min-width: 821px) {
+  .board { display: flex; flex-wrap: wrap; align-items: flex-start; --gap: 20px; --cols: 4; gap: 24px var(--gap); }
+  .board > .note-wrap { width: calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols)); }
+  .board > .note-wrap.no-photo { width: calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols) * .66); }
+  .board > :not(.note-wrap) { width: 100%; }
+}
+@media (min-width: 821px) and (max-width: 1599px) { .board { --cols: 3; } }
+@media (min-width: 821px) and (max-width: 1100px) { .board { --cols: 2; } }
 .note.no-photo .note-foot { flex-direction: column; align-items: flex-start; gap: 6px; padding-right: 0; }
 @media (max-width: 820px) { .note-wrap.no-photo { width: 100%; } }
 @media (min-width: 1600px) { .hdr-photo { width: 46%; } }
