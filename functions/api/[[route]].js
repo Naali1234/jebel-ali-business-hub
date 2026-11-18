@@ -121,7 +121,7 @@ function publicAd(a) {
   return {
     id: a.id,
     ad_type: a.ad_type === 'buy' ? 'buy' : 'sale',
-    region: a.region || 'dubai',
+    region: a.ad_type === 'buy' ? '' : (a.region || ''),
     details: a.details || '',
     seller: a.seller || '',
     company: a.company || '',
@@ -250,6 +250,14 @@ export async function onRequest(context) {
       return json({ ad: publicAd(a) });
     }
 
+    if (method === 'GET' && path === '/stats') {
+      const now = Date.now();
+      const r = await env.DB.prepare(
+        "SELECT COUNT(*) AS live, COUNT(DISTINCT CASE WHEN region != '' THEN region END) AS markets, SUM(CASE WHEN approved_at > ? THEN 1 ELSE 0 END) AS new_today FROM ads WHERE status = 'approved' AND expires_at > ?"
+      ).bind(now - DAY, now).first();
+      return json({ live: r ? r.live : 0, markets: r ? r.markets : 0, new_today: r ? (r.new_today || 0) : 0 });
+    }
+
     if (method === 'GET' && path === '/categories') {
       const { results } = await env.DB.prepare(
         "SELECT category AS name, COUNT(*) AS n FROM ads WHERE status = 'approved' AND expires_at > ? GROUP BY LOWER(category) ORDER BY category"
@@ -356,8 +364,9 @@ export async function onRequest(context) {
         payment: clean(form.get('payment'), 40),
         details: String(form.get('details') || '').replace(/\r/g, '').trim().slice(0, 500),
       };
-      const region = String(form.get('region') || '');
-      if (!REGION_KEYS.includes(region)) return fail('Please choose a Region.');
+      // Region = the market where the seller wants to sell (not used for buy requests)
+      const region = adType === 'buy' ? '' : String(form.get('region') || '');
+      if (adType === 'sale' && !REGION_KEYS.includes(region)) return fail('Please choose the Region (market) where you want to sell.');
       if (!fields.product || !fields.quantity || !fields.price || !fields.location || !fields.payment) {
         return fail('Please fill in Product name, Available quantity, Price, Location and Payment term.');
       }
