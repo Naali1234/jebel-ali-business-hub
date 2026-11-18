@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jebel Ali Business Hub – Global Commodity Notice Board</title>
+<meta name="description" content="Commodity trade notice board for Jebel Ali, Dubai. Post and find offers and buy requests for rice, sugar, wheat, cement and more.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#011C45">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="JA Business Hub">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="frame">
+  <header class="hdr">
+    <div class="hdr-in">
+      <a class="brand" href="#/"><img src="/logo.png" alt="Jebel Ali Business Hub"></a>
+      <div class="hdr-bar"></div>
+      <div>
+        <span class="tagline-1">Global Commodity <br>Notice Board</span>
+        <span class="tagline-2">Trade • Connect • Grow</span>
+      </div>
+      <div class="stats" id="stats" aria-label="Board activity">
+        <div class="st"><b id="stLive">–</b><span>live offers</span></div>
+        <div class="st"><b id="stMarkets">–</b><span>markets</span></div>
+        <div class="st"><b id="stNew">–</b><span>new today</span></div>
+      </div>
+    </div>
+    <div class="hdr-photo"><img src="/port.jpg" alt=""></div>
+    <div class="acct-box" id="acctBox"></div>
+  </header>
+
+  <nav class="nav" aria-label="Main">
+    <button class="nav-btn" data-f="all"><span class="ic" aria-hidden="true">⌂</span>Home</button>
+    <div class="dd-wrap" id="regWrap">
+      <button class="nav-btn" id="regBtn" aria-haspopup="true" aria-expanded="false"><span class="ic" aria-hidden="true">🌍</span><span id="regLabel">Region</span> ▾</button>
+      <div class="dd-menu" id="regMenu"></div>
+    </div>
+    <button class="nav-btn" data-f="sale"><span class="ic" aria-hidden="true">◆</span>For Sale</button>
+    <button class="nav-btn" data-f="buy"><span class="ic" aria-hidden="true">▣</span>Buy Requests</button>
+    <button class="nav-btn" data-f="recent"><span class="ic" aria-hidden="true">↻</span>Recent Posts</button>
+    <div class="dd-wrap" id="catWrap">
+      <button class="nav-btn" id="catBtn" aria-haspopup="true" aria-expanded="false"><span class="ic" aria-hidden="true">☰</span><span id="catLabel">Categories</span> ▾</button>
+      <div class="dd-menu" id="catMenu"></div>
+    </div>
+    <label class="search">
+      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#0F2A4A" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <span class="sr">Search offers</span>
+      <input id="search" type="search" placeholder="Search offers...">
+    </label>
+    <a class="post-btn" href="#/post">
+      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z"/></svg>
+      <span class="post-long">Post Your Offer / Request</span><span class="post-short">Post</span>
+    </a>
+  </nav>
+
+  <main id="view"></main>
+</div>
+
+<div class="modal" id="modal" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>
