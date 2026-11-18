@@ -13,7 +13,7 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; overflow-x: hidden; }
-body { font-family: Poppins, system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--cork); color: var(--ink); }
+body { font-family: Poppins, "Noto Sans Arabic", "Noto Sans SC", system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--cork); color: var(--ink); }
 a { color: var(--navy); }
 button, input, select, textarea { font: inherit; }
 .frame > * { min-width: 0; }
@@ -281,3 +281,25 @@ table.list th, table.list td { text-align: left; padding: 10px 8px; border-botto
 .send { display: flex; gap: 8px; margin-top: 10px; align-items: flex-end; }
 .send textarea { flex: 1; min-height: 46px; padding: 10px 12px; border: 1.5px solid #B9C2CE; border-radius: 8px; font: inherit; font-size: 16px; resize: vertical; }
 @media (max-width: 820px) { .acct-box a .dot { margin-left: 3px; } }
+
+/* get the app */
+#hdrInstall { border-color: var(--gold); color: var(--gold); }
+#hdrInstall .short { display: none; }
+.install-card { width: min(520px, 100%); grid-template-columns: minmax(0, 1fr); }
+.install-icon { width: 64px; height: 64px; border-radius: 14px; display: block; margin-bottom: 8px; }
+.install-steps { margin: 6px 0 18px; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; font-size: 15px; line-height: 1.45; }
+.install-steps .key { display: inline-block; padding: 0 6px; border-radius: 5px; background: #EEF2F6; font-weight: 700; }
+@media (max-width: 820px) { #hdrInstall .long { display: none; } #hdrInstall .short { display: inline; } }
+
+/* language switch */
+.lang-sel { min-height: 30px; padding: 0 6px; border-radius: 6px; border: 1px solid rgba(255,255,255,.7); background: rgba(15,42,74,.85); color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.lang-sel option { color: #0F2A4A; background: #fff; }
+.acct-box a .long { display: inline; }
+@media (max-width: 820px) { .lang-sel { min-height: 24px; font-size: 10.5px; padding: 0 3px; } .acct-box a .long { display: none; } }
+
+#hdrOut .short { display: none; }
+@media (max-width: 820px) {
+  .acct-box { gap: 4px; }
+  #hdrOut .long { display: none; } #hdrOut .short { display: inline; }
+  #hdrInstall { padding: 0 6px; }
+}

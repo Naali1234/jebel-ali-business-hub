@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS ads (
   location TEXT NOT NULL,
   payment TEXT NOT NULL,
   details TEXT,                           -- optional 'More details'
+  i18n TEXT,                              -- Arabic + Chinese translations (JSON)
   whatsapp TEXT NOT NULL,
   category TEXT NOT NULL DEFAULT 'Other',
   photo_id INTEGER,

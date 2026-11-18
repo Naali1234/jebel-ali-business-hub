@@ -19,6 +19,8 @@ Runs free on **Cloudflare Pages + D1** (same account as LessonMate is fine). AI 
 | Messages | In-app chat: buyers ↔ sellers ("Message seller" in the detail window) and any user ↔ admin ("Contact admin"). Unread count shows in the header |
 | App | Installable from the website ("Install app" on Android, "Add to Home Screen" on iPhone) – works like an app, with the gold-buildings icon |
 
+| Languages | English, Arabic and Chinese (switch at the top right; same layout for all). Ads are translated automatically by Claude Haiku when posted (needs ANTHROPIC_API_KEY). Edit the app's words in public/i18n.js |
+
 ## Files
 
 ```
