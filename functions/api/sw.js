@@ -1,6 +1,6 @@
 // Jebel Ali Business Hub - app shell cache (lets the site install as an app)
-const CACHE = 'jabh-v11';
-const SHELL = ['/', '/index.html', '/style.css', '/app.js', '/logo.png', '/port.jpg', '/icon-192.png'];
+const CACHE = 'jabh-v12';
+const SHELL = ['/', '/index.html', '/style.css', '/app.js', '/i18n.js', '/logo.png', '/port.jpg', '/icon-192.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))));

@@ -17,6 +17,32 @@
   };
 
   let config = { plans: {}, regions: [], pay_links: {}, ad_days: 3, plan_days: 90, free_ads: 3 };
+  // ---------- language (English / Arabic / Chinese) ----------
+  const I18N = window.JABH_I18N || { en: {} };
+  const LANGS = ['en', 'ar', 'zh'];
+  let lang = (() => {
+    try { const s = localStorage.getItem('jabh_lang'); if (LANGS.includes(s)) return s; } catch (e) { /* ignore */ }
+    const n = (navigator.language || 'en').toLowerCase();
+    return n.startsWith('ar') ? 'ar' : n.startsWith('zh') ? 'zh' : 'en';
+  })();
+  function t(key, vars) {
+    let v = (I18N[lang] && I18N[lang][key] !== undefined) ? I18N[lang][key] : (I18N.en[key] !== undefined ? I18N.en[key] : key);
+    if (vars && typeof v === 'string') Object.keys(vars).forEach((k) => { v = v.split('{' + k + '}').join(vars[k]); });
+    return v;
+  }
+  const DATE_LOCALE = () => (lang === 'ar' ? 'ar-AE-u-nu-latn' : lang === 'zh' ? 'zh-CN' : 'en-GB');
+  // ad text in the reader's language (falls back to what the seller typed)
+  function L(a, field) {
+    const tr = a && a.i18n && a.i18n[lang];
+    return (tr && tr[field]) || a[field] || '';
+  }
+  function catName(name, i18n) {
+    if (!name) return '';
+    if (lang === 'en') return name;
+    const fromAd = i18n && i18n[lang] && i18n[lang].category;
+    return fromAd || (I18N[lang].cats && I18N[lang].cats[name]) || name;
+  }
+  function errText(m) { return (I18N[lang].errors && I18N[lang].errors[m]) || m; }
   let me = null;
   let categories = [];
   let unread = 0;
@@ -31,7 +57,7 @@
     const res = await fetch('/api' + path, { credentials: 'same-origin', ...opts });
     let data = {};
     try { data = await res.json(); } catch (e) { /* ignore */ }
-    if (!res.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
+    if (!res.ok) throw new Error(errText(data.error || 'Something went wrong. Please try again.'));
     return data;
   }
   const postJSON = (path, body) => api(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -43,10 +69,13 @@
   }
   function fmtDate(ms, short) {
     if (!ms) return '—';
-    return new Date(ms).toLocaleDateString('en-GB', short ? { day: '2-digit', month: 'short' } : { day: '2-digit', month: 'short', year: 'numeric' });
+    return new Date(ms).toLocaleDateString(DATE_LOCALE(), short ? { day: '2-digit', month: 'short' } : { day: '2-digit', month: 'short', year: 'numeric' });
   }
   const aed = (usd) => (usd * AED).toFixed(2);
   function regionName(key) {
+    if (!key) return '';
+    const tr = I18N[lang].regions && I18N[lang].regions[key];
+    if (tr) return tr;
     const r = (config.regions || []).find((x) => x[0] === key);
     return r ? r[1] : '';
   }
@@ -56,17 +85,17 @@
   function factList(a, onNote) {
     const isBuy = a.ad_type === 'buy';
     const f = [];
-    if (a.origin) f.push(['origin', 'Origin', a.origin]);
-    if (a.region && !isBuy && !onNote) f.push(['region', 'Market', regionName(a.region)]);
-    f.push(['quantity', 'Quantity', a.quantity]);
-    if (a.price) f.push(['price', 'Price', a.price]);
-    f.push(['location', isBuy ? 'Delivery' : 'Location', a.location]);
-    f.push(['payment', 'Payment', a.payment]);
+    if (a.origin) f.push(['origin', t('f_origin'), L(a, 'origin')]);
+    if (a.region && !isBuy && !onNote) f.push(['region', t('f_market'), regionName(a.region)]);
+    f.push(['quantity', t('f_quantity'), a.quantity]);
+    if (a.price) f.push(['price', t('f_price'), a.price]);
+    f.push(['location', isBuy ? t('f_delivery') : t('f_location'), L(a, 'location')]);
+    f.push(['payment', t('f_payment'), L(a, 'payment')]);
     return f;
   }
   function waLink(a) {
     const wa = String(a.whatsapp || '').replace(/\D/g, '');
-    const text = encodeURIComponent(`Hello, I saw your ${a.product} ${a.ad_type === 'buy' ? 'buy request' : 'offer'} on Jebel Ali Business Hub.`);
+    const text = encodeURIComponent(t(a.ad_type === 'buy' ? 'wa_buy' : 'wa_offer', { p: L(a, 'product') }));
     return `https://wa.me/${wa}?text=${text}`;
   }
 
@@ -75,16 +104,16 @@
     const n = (a.id || i || 0) % 6;
     const isBuy = a.ad_type === 'buy';
     const facts = factList(a, true);
-    return `<div class="note-wrap${a.photo ? '' : ' no-photo'}" data-id="${a.id || ''}" ${a.id ? 'role="button" tabindex="0" aria-label="Open details: ' + esc(a.product) + '"' : ''}>
+    return `<div class="note-wrap${a.photo ? '' : ' no-photo'}" data-id="${a.id || ''}" ${a.id ? 'role="button" tabindex="0" aria-label="' + esc(t('open_details') + ': ' + L(a, 'product')) + '"' : ''}>
       <span class="pin p${(n + 1) % 6}" aria-hidden="true"></span>
       <article class="note c${n}${a.photo ? '' : ' no-photo'}">
         <div class="note-left">
-          <span class="tag ${isBuy ? 'buy' : 'sale'}">${isBuy ? 'BUY REQUEST' : 'FOR SALE'}</span>
-          <h3>${esc(a.product)}</h3>
-          ${a.specification ? `<div class="spec">${esc(a.specification)}</div>` : ''}
+          <span class="tag ${isBuy ? 'buy' : 'sale'}">${isBuy ? t('tag_buy') : t('tag_sale')}</span>
+          <h3>${esc(L(a, 'product'))}</h3>
+          ${a.specification ? `<div class="spec">${esc(L(a, 'specification'))}</div>` : ''}
           <div class="facts">${facts.map(([ic, k, v]) => `${ICONS[ic]}<span class="k">${k}</span><span class="v">${esc(v)}</span>`).join('')}</div>
         </div>
-        ${a.photo ? `<img class="note-photo" src="${esc(a.photo)}" alt="${esc(a.product)}" loading="lazy">` : ''}
+        ${a.photo ? `<img class="note-photo" src="${esc(a.photo)}" alt="${esc(L(a, 'product'))}" loading="lazy">` : ''}
         <div class="note-foot">
           <a class="wa" href="${waLink(a)}" target="_blank" rel="noopener">${WA_ICON}${esc(fmtPhone(a.whatsapp))}</a>
           ${a.approved_at ? `<span class="posted">${ICONS.date}${fmtDate(a.approved_at)}</span>` : ''}
@@ -112,24 +141,24 @@
     const shareUrl = location.origin + '/#/ad/' + a.id;
     const m = $('#modal');
     m.innerHTML = `<div class="modal-bg" data-close="1"></div>
-      <section class="modal-card" role="dialog" aria-modal="true" aria-label="${esc(a.product)}">
-        <button class="modal-x" data-close="1" aria-label="Close">✕</button>
-        ${a.photo ? `<a class="modal-photo" href="${esc(a.photo)}" target="_blank" rel="noopener"><img src="${esc(a.photo)}" alt="${esc(a.product)}"></a>` : ''}
+      <section class="modal-card" role="dialog" aria-modal="true" aria-label="${esc(L(a, 'product'))}">
+        <button class="modal-x" data-close="1" aria-label="${esc(t('close'))}">✕</button>
+        ${a.photo ? `<a class="modal-photo" href="${esc(a.photo)}" target="_blank" rel="noopener"><img src="${esc(a.photo)}" alt="${esc(L(a, 'product'))}"></a>` : ''}
         <div class="modal-body">
-          <span class="tag ${isBuy ? 'buy' : 'sale'}">${isBuy ? 'BUY REQUEST' : 'FOR SALE'}</span>
-          <h2>${esc(a.product)}</h2>
-          ${a.specification ? `<div class="spec big">${esc(a.specification)}</div>` : ''}
+          <span class="tag ${isBuy ? 'buy' : 'sale'}">${isBuy ? t('tag_buy') : t('tag_sale')}</span>
+          <h2>${esc(L(a, 'product'))}</h2>
+          ${a.specification ? `<div class="spec big">${esc(L(a, 'specification'))}</div>` : ''}
           <div class="facts big">${factList(a).map(([ic, k, v]) => `${ICONS[ic]}<span class="k">${k}</span><span class="v">${esc(v)}</span>`).join('')}</div>
-          ${a.details ? `<h4>More details</h4><p class="details">${esc(a.details)}</p>` : ''}
+          ${a.details ? `<h4>${t('more_details')}</h4><p class="details">${esc(L(a, 'details'))}</p>` : ''}
           <div class="meta">
-            <div><b>${isBuy ? 'Buyer' : 'Seller'}:</b> ${esc(a.seller || '—')}${a.company ? ' · ' + esc(a.company) : ''}</div>
-            <div><b>Posted:</b> ${fmtDate(a.approved_at)} · <b>${daysLeft} day${daysLeft === 1 ? '' : 's'} left</b> on the board</div>
+            <div><b>${isBuy ? t('buyer') : t('seller')}:</b> ${esc(a.seller || '—')}${a.company ? ' · ' + esc(a.company) : ''}</div>
+            <div><b>${t('posted')}:</b> ${fmtDate(a.approved_at)} · <b>${daysLeft === 1 ? t('day_left') : t('days_left', { n: daysLeft })}</b></div>
           </div>
           <div class="row">
             <a class="btn btn-green" href="${waLink(a)}" target="_blank" rel="noopener">WhatsApp ${esc(fmtPhone(a.whatsapp))}</a>
-            <a class="btn btn-navy" href="tel:${esc(String(a.whatsapp).replace(/[^\d+]/g, ''))}">Call</a>
-            <button class="btn btn-line" id="shareBtn">Share</button>
-            ${me && me.user.id === a.user_id ? '' : `<button class="btn btn-gold" id="msgBtn">✉ Message ${isBuy ? 'buyer' : 'seller'}</button>`}
+            <a class="btn btn-navy" href="tel:${esc(String(a.whatsapp).replace(/[^\d+]/g, ''))}">${t('call')}</a>
+            <button class="btn btn-line" id="shareBtn">${t('share')}</button>
+            ${me && me.user.id === a.user_id ? '' : `<button class="btn btn-gold" id="msgBtn">${isBuy ? t('msg_buyer') : t('msg_seller')}</button>`}
           </div>
           <div id="shareMsg"></div>
         </div>
@@ -138,17 +167,17 @@
     document.body.style.overflow = 'hidden';
     m.onclick = (e) => { if (e.target.closest('[data-close]')) closeModal(); };
     $('#shareBtn').onclick = async () => {
-      const title = `${a.product} – Jebel Ali Business Hub`;
+      const title = `${L(a, 'product')} – Jebel Ali Business Hub`;
       try {
         if (navigator.share) { await navigator.share({ title, url: shareUrl }); return; }
         await navigator.clipboard.writeText(shareUrl);
-        msg($('#shareMsg'), 'Link copied — paste it in WhatsApp or email.', true);
+        msg($('#shareMsg'), t('link_copied'), true);
       } catch (e) { msg($('#shareMsg'), shareUrl, true); }
     };
     const mb = $('#msgBtn');
     if (mb) mb.onclick = async () => {
       if (!me) { closeModal(); location.hash = '#/login?next=ad/' + a.id; return; }
-      try { const t = await postJSON('/threads', { ad_id: a.id }); closeModal(); location.hash = '#/messages/' + t.id; }
+      try { const th = await postJSON('/threads', { ad_id: a.id }); closeModal(); location.hash = '#/messages/' + th.id; }
       catch (e) { msg($('#shareMsg'), e.message); }
     };
     $('.modal-x').focus();
@@ -160,8 +189,9 @@
     document.querySelectorAll('.nav-btn[data-f]').forEach((b) => b.classList.toggle('on', b.dataset.f === board.filter));
     $('#catBtn').classList.toggle('on', !!board.cat);
     $('#regBtn').classList.toggle('on', !!board.region);
-    $('#catLabel').textContent = board.cat || 'Categories';
-    $('#regLabel').textContent = board.region ? regionName(board.region) : 'Region';
+    const cur = categories.find((c) => c.name.toLowerCase() === (board.cat || '').toLowerCase());
+    $('#catLabel').textContent = board.cat ? catName(board.cat, cur && cur.i18n) : t('nav_cats');
+    $('#regLabel').textContent = board.region ? regionName(board.region) : t('nav_region');
   }
   function wireNotes() {
     view.querySelectorAll('.note-wrap[data-id]').forEach((n) => {
@@ -189,12 +219,12 @@
       return;
     }
     if (!board.ads.length) {
-      const what = board.filter === 'buy' ? 'No buy requests' : board.filter === 'sale' ? 'No offers for sale' : 'No offers';
-      view.innerHTML = `<p class="empty">${what} here yet. Be the first — <a href="#/post">post yours</a>.</p>`;
+      const what = board.filter === 'buy' ? t('empty_buy') : board.filter === 'sale' ? t('empty_sale') : t('empty_all');
+      view.innerHTML = `<p class="empty">${what} ${t('be_first')} <a href="#/post">${t('post_yours')}</a>.</p>`;
       return;
     }
     view.innerHTML = `<div class="board">${board.ads.map(noteHTML).join('')}</div>` +
-      (board.more ? '<button class="more" id="moreBtn">Show more offers</button>' : '');
+      (board.more ? `<button class="more" id="moreBtn">${t('show_more')}</button>` : '');
     wireNotes();
     const mb = $('#moreBtn');
     if (mb) mb.onclick = () => { board.page += 1; loadBoard(false); };
@@ -215,9 +245,9 @@
   async function loadCategories() {
     try { categories = (await api('/categories')).categories || []; } catch (e) { categories = []; }
     const menu = $('#catMenu');
-    menu.innerHTML = `<button data-c="">All categories</button>` +
-      (categories.length ? categories.map((c) => `<button data-c="${esc(c.name)}">${esc(c.name)} <span class="cnt">(${c.n})</span></button>`).join('')
-        : '<div class="dd-empty">No categories yet</div>');
+    menu.innerHTML = `<button data-c="">${t('all_categories')}</button>` +
+      (categories.length ? categories.map((c) => `<button data-c="${esc(c.name)}">${esc(catName(c.name, c.i18n))} <span class="cnt">(${c.n})</span></button>`).join('')
+        : `<div class="dd-empty">${t('no_categories')}</div>`);
   }
 
   function wireDropdown(btnId, menuId, onPick) {
@@ -238,6 +268,10 @@
     };
   }
 
+  function renderRegionMenu() {
+    $('#regMenu').innerHTML = `<button data-r="">${t('all_regions')}</button>` +
+      (config.regions || []).map(([k]) => `<button data-r="${k}">${esc(regionName(k))}</button>`).join('');
+  }
   function wireNav() {
     document.querySelectorAll('.nav-btn[data-f]').forEach((b) => {
       b.onclick = () => {
@@ -246,27 +280,26 @@
         goBoard();
       };
     });
-    $('#regMenu').innerHTML = `<button data-r="">All regions</button>` +
-      (config.regions || []).map(([k, label]) => `<button data-r="${k}">${esc(label)}</button>`).join('');
+    renderRegionMenu();
     wireDropdown('regBtn', 'regMenu', (r) => { board.region = r; goBoard(); });
     wireDropdown('catBtn', 'catMenu', (c) => { board.cat = c; goBoard(); });
     document.addEventListener('click', () => document.querySelectorAll('.dd-menu.open').forEach((m) => m.classList.remove('open')));
-    let t;
+    let timer;
     $('#search').addEventListener('input', (e) => {
-      clearTimeout(t);
-      t = setTimeout(() => { board.q = e.target.value.trim(); goBoard(); }, 350);
+      clearTimeout(timer);
+      timer = setTimeout(() => { board.q = e.target.value.trim(); goBoard(); }, 350);
     });
   }
 
   // ---------- login / signup ----------
   function viewLogin(next) {
     view.innerHTML = `<section class="panel">
-      <h2>Log in</h2><p class="sub">Use your WhatsApp number and password.</p>
+      <h2>${t('login')}</h2><p class="sub">${t('login_sub')}</p>
       <form id="f">
-        <div class="field"><label for="ph">WhatsApp number <span class="hint">with country code</span></label><input id="ph" name="phone" type="tel" placeholder="+971 50 123 4567" required autocomplete="tel"></div>
-        <div class="field"><label for="pw">Password</label><input id="pw" name="password" type="password" required autocomplete="current-password"></div>
+        <div class="field"><label for="ph">${t('wa_number')} <span class="hint">${t('with_cc')}</span></label><input id="ph" name="phone" type="tel" dir="ltr" placeholder="+971 50 123 4567" required autocomplete="tel"></div>
+        <div class="field"><label for="pw">${t('password')}</label><input id="pw" name="password" type="password" required autocomplete="current-password"></div>
         <div id="m"></div>
-        <div class="row"><button class="btn btn-gold" type="submit">Log in</button><a href="#/signup?next=${esc(next || '')}">New here? Create an account</a></div>
+        <div class="row"><button class="btn btn-gold" type="submit">${t('login')}</button><a href="#/signup?next=${esc(next || '')}">${t('new_here')}</a></div>
       </form></section>`;
     $('#f').onsubmit = async (e) => {
       e.preventDefault();
@@ -281,14 +314,14 @@
 
   function viewSignup(next) {
     view.innerHTML = `<section class="panel">
-      <h2>Create your account</h2><p class="sub">Your first ${config.free_ads} ads are free — once per WhatsApp number.</p>
+      <h2>${t('signup_title')}</h2><p class="sub">${t('signup_sub', { n: config.free_ads })}</p>
       <form id="f">
-        <div class="field"><label for="nm">Your name</label><input id="nm" name="name" required autocomplete="name"></div>
-        <div class="field"><label for="co">Company name <span class="hint">(optional)</span></label><input id="co" name="company" autocomplete="organization"></div>
-        <div class="field"><label for="ph">WhatsApp number <span class="hint">with country code — buyers will contact you here</span></label><input id="ph" name="phone" type="tel" placeholder="+971 50 123 4567" required autocomplete="tel"></div>
-        <div class="field"><label for="pw">Password <span class="hint">at least 6 characters</span></label><input id="pw" name="password" type="password" minlength="6" required autocomplete="new-password"></div>
+        <div class="field"><label for="nm">${t('your_name')}</label><input id="nm" name="name" required autocomplete="name"></div>
+        <div class="field"><label for="co">${t('company')} <span class="hint">${t('optional')}</span></label><input id="co" name="company" autocomplete="organization"></div>
+        <div class="field"><label for="ph">${t('wa_number')} <span class="hint">${t('wa_hint')}</span></label><input id="ph" name="phone" type="tel" dir="ltr" placeholder="+971 50 123 4567" required autocomplete="tel"></div>
+        <div class="field"><label for="pw">${t('password')} <span class="hint">${t('pw_hint')}</span></label><input id="pw" name="password" type="password" minlength="6" required autocomplete="new-password"></div>
         <div id="m"></div>
-        <div class="row"><button class="btn btn-gold" type="submit">Create account</button><a href="#/login?next=${esc(next || '')}">Already registered? Log in</a></div>
+        <div class="row"><button class="btn btn-gold" type="submit">${t('create_account')}</button><a href="#/login?next=${esc(next || '')}">${t('already')}</a></div>
       </form></section>`;
     $('#f').onsubmit = async (e) => {
       e.preventDefault();
@@ -315,34 +348,34 @@
   function viewPost() {
     if (!me) { location.hash = '#/login?next=post'; return; }
     const left = me.balance.left;
-    const regionOpts = (config.regions || []).map(([k, label], i) => `<option value="${k}" ${i === 0 ? 'selected' : ''}>${esc(label)}</option>`).join('');
+    const regionOpts = (config.regions || []).map(([k], i) => `<option value="${k}" ${i === 0 ? 'selected' : ''}>${esc(regionName(k))}</option>`).join('');
     view.innerHTML = `<section class="panel">
-      <div class="row" style="justify-content:space-between"><h2>Post your offer or request</h2><a href="#/account">My account</a></div>
-      <p class="sub">Ads left: <b>${left}</b>. Each ad stays on the board for ${config.ad_days} days after approval.</p>
-      ${left < 1 ? `<div class="msg err">You have no ads left. <a href="#/account">Choose a plan</a> to post more.</div>` : ''}
+      <div class="row" style="justify-content:space-between"><h2>${t('post_title')}</h2><a href="#/account">${t('my_account')}</a></div>
+      <p class="sub">${t('ads_left_line', { n: left, d: config.ad_days })}</p>
+      ${left < 1 ? `<div class="msg err">${t('no_ads_left')} <a href="#/account">${t('choose_plan')}</a> ${t('to_post_more')}</div>` : ''}
       <form id="f" ${left < 1 ? 'hidden' : ''}>
-        <fieldset class="field"><legend>1. Ad type</legend>
+        <fieldset class="field"><legend>1. ${t('q_type')}</legend>
           <div class="choice">
-            <label><input type="radio" name="ad_type" value="sale" checked> For Sale</label>
-            <label><input type="radio" name="ad_type" value="buy"> Buy Request</label>
+            <label><input type="radio" name="ad_type" value="sale" checked> ${t('opt_sale')}</label>
+            <label><input type="radio" name="ad_type" value="buy"> ${t('opt_buy')}</label>
           </div>
         </fieldset>
-        <div class="field"><label for="a1">2. Product name</label><input id="a1" name="product" maxlength="60" required placeholder="e.g. Sugar"></div>
-        <div class="field"><label for="a2">3. Specification</label><input id="a2" name="specification" maxlength="60" placeholder="e.g. ICUMSA 45"></div>
-        <div class="field"><label for="a3">4. Origin</label><input id="a3" name="origin" maxlength="40" placeholder="e.g. Brazil"></div>
-        <div class="field" id="regField"><label for="a3r">5. Region <span class="hint">the market where you want to sell</span></label><select id="a3r" name="region" required>${regionOpts}</select></div>
-        <div class="field"><label for="a4" id="l4">6. Available quantity</label><input id="a4" name="quantity" maxlength="40" required placeholder="e.g. 50,000 MT"></div>
-        <div class="field"><label for="a5">7. Price</label><input id="a5" name="price" maxlength="40" required placeholder="e.g. $480 / MT"></div>
-        <div class="field"><label for="a6" id="l6">8. Location</label><input id="a6" name="location" maxlength="60" required placeholder="e.g. Jebel Ali Warehouse"></div>
-        <div class="field"><label for="a7">9. Payment term</label><input id="a7" name="payment" maxlength="40" required placeholder="e.g. LC / TT"></div>
-        <div class="field"><label for="a8w">10. WhatsApp number</label><input id="a8w" value="${esc(fmtPhone(me.user.phone))}" readonly></div>
-        <div class="field"><label for="a9">11. Photo <span class="hint">(optional)</span></label><input id="a9" name="photo" type="file" accept="image/*"></div>
-        <div class="field"><label for="a10">12. More details <span class="hint">(optional — packing, delivery time, inspection, certificates…) <span id="cnt">0</span>/500</span></label>
-          <textarea id="a10" name="details" maxlength="500" rows="4" placeholder="e.g. 50 kg PP bags, SGS inspection at loading, delivery within 15 days"></textarea></div>
-        <h3>Preview</h3>
+        <div class="field"><label for="a1">2. ${t('q_product')}</label><input id="a1" name="product" maxlength="60" required placeholder="${esc(t('eg_product'))}"></div>
+        <div class="field"><label for="a2">3. ${t('q_spec')}</label><input id="a2" name="specification" maxlength="60" placeholder="${esc(t('eg_spec'))}"></div>
+        <div class="field"><label for="a3">4. ${t('q_origin')}</label><input id="a3" name="origin" maxlength="40" placeholder="${esc(t('eg_origin'))}"></div>
+        <div class="field" id="regField"><label for="a3r">5. ${t('q_region')} <span class="hint">${t('q_region_hint')}</span></label><select id="a3r" name="region" required>${regionOpts}</select></div>
+        <div class="field"><label for="a4" id="l4">6. ${t('q_qty_sale')}</label><input id="a4" name="quantity" maxlength="40" required placeholder="${esc(t('eg_qty'))}"></div>
+        <div class="field"><label for="a5">7. ${t('q_price')}</label><input id="a5" name="price" maxlength="40" required placeholder="${esc(t('eg_price'))}"></div>
+        <div class="field"><label for="a6" id="l6">8. ${t('q_loc_sale')}</label><input id="a6" name="location" maxlength="60" required placeholder="${esc(t('eg_loc'))}"></div>
+        <div class="field"><label for="a7">9. ${t('q_payment')}</label><input id="a7" name="payment" maxlength="40" required placeholder="${esc(t('eg_pay'))}"></div>
+        <div class="field"><label for="a8w">10. ${t('q_wa')}</label><input id="a8w" dir="ltr" value="${esc(fmtPhone(me.user.phone))}" readonly></div>
+        <div class="field"><label for="a9">11. ${t('q_photo')} <span class="hint">${t('optional')}</span></label><input id="a9" name="photo" type="file" accept="image/*"></div>
+        <div class="field"><label for="a10">12. ${t('q_details')} <span class="hint">${t('q_details_hint')} <span id="cnt">0</span>/500</span></label>
+          <textarea id="a10" name="details" maxlength="500" rows="4" placeholder="${esc(t('eg_details'))}"></textarea></div>
+        <h3>${t('preview')}</h3>
         <div class="preview" id="pv"></div>
         <div id="m"></div>
-        <div class="row"><button class="btn btn-gold" type="submit" id="go">Post ad</button><a class="btn btn-line" href="#/">Cancel</a></div>
+        <div class="row"><button class="btn btn-gold" type="submit" id="go">${t('post_ad')}</button><a class="btn btn-line" href="#/">${t('cancel')}</a></div>
       </form></section>`;
     const f = $('#f');
     if (!f) return;
@@ -351,13 +384,13 @@
     const preview = () => {
       const fd = new FormData(f);
       const buy = fd.get('ad_type') === 'buy';
-      $('#l4').textContent = buy ? '6. Quantity required' : '6. Available quantity';
-      $('#l6').textContent = buy ? '8. Delivery location' : '8. Location';
+      $('#l4').textContent = '6. ' + (buy ? t('q_qty_buy') : t('q_qty_sale'));
+      $('#l6').textContent = '8. ' + (buy ? t('q_loc_buy') : t('q_loc_sale'));
       $('#regField').hidden = buy;
       $('#a3r').required = !buy;
       $('#cnt').textContent = String((fd.get('details') || '').length);
       const a = {
-        ad_type: fd.get('ad_type'), id: 0, product: fd.get('product') || 'Product name', specification: fd.get('specification'), origin: fd.get('origin'),
+        ad_type: fd.get('ad_type'), id: 0, product: fd.get('product') || t('product_name'), specification: fd.get('specification'), origin: fd.get('origin'),
         region: buy ? '' : fd.get('region'), quantity: fd.get('quantity') || '—', price: fd.get('price'), location: fd.get('location') || '—', payment: fd.get('payment') || '—',
         whatsapp: me.user.phone, photo: photoURL || null, approved_at: Date.now(),
       };
@@ -372,7 +405,7 @@
         try {
           photoBlob = await resizeImage(file);
           photoURL = URL.createObjectURL(photoBlob);
-        } catch (err) { msg($('#m'), 'This photo could not be read. Please choose a JPG or PNG photo.'); }
+        } catch (err) { msg($('#m'), t('photo_bad')); }
       }
       preview();
     });
@@ -383,18 +416,18 @@
       fd.delete('photo');
       if (photoBlob) fd.append('photo', photoBlob, 'photo.jpg');
       $('#go').disabled = true;
-      $('#go').textContent = 'Posting…';
+      $('#go').textContent = t('posting');
       try {
         const r = await api('/ads', { method: 'POST', body: fd });
         await refreshMe();
-        view.innerHTML = `<section class="panel"><h2>Thank you!</h2>
-          <div class="msg ok">Your ad was sent for approval. It will appear on the board once approved, and stays for ${config.ad_days} days.</div>
-          ${r.note ? `<div class="msg err">${esc(r.note)} — your ad will show without a photo.</div>` : ''}
-          <div class="row"><a class="btn btn-gold" href="#/post">Post another ad</a><a class="btn btn-line" href="#/account">My account</a></div></section>`;
+        view.innerHTML = `<section class="panel"><h2>${t('thanks')}</h2>
+          <div class="msg ok">${t('sent_approval', { d: config.ad_days })}${r.translated ? '<br>' + t('translated_note') : ''}</div>
+          ${r.note ? `<div class="msg err">${esc(r.note)} ${t('no_photo_note')}</div>` : ''}
+          <div class="row"><a class="btn btn-gold" href="#/post">${t('post_another')}</a><a class="btn btn-line" href="#/account">${t('my_account')}</a></div></section>`;
       } catch (err) {
         msg($('#m'), err.message);
         $('#go').disabled = false;
-        $('#go').textContent = 'Post ad';
+        $('#go').textContent = t('post_ad');
       }
     };
   }
@@ -402,50 +435,50 @@
   // ---------- account ----------
   function statusBadge(s, exp) {
     const st = s === 'approved' && exp && exp < Date.now() ? 'expired' : s;
-    return `<span class="badge b-${st}">${st}</span>`;
+    return `<span class="badge b-${st}">${t('st_' + st)}</span>`;
   }
   function viewAccount() {
     if (!me) { location.hash = '#/login?next=account'; return; }
     const p = config.plans;
     const planCard = (key) => `<div class="plan">
-        <h4>${esc(p[key].label)}</h4>
-        <div class="price">$${p[key].usd} <small>(about AED ${aed(p[key].usd)})</small></div>
-        <div>${p[key].ads} ads · valid ${config.plan_days} days · each ad shows ${config.ad_days} days</div>
-        ${config.pay_links[key] ? `<a class="btn btn-gold" href="${esc(config.pay_links[key])}" target="_blank" rel="noopener">Pay $${p[key].usd} with Payoneer</a>` : '<div class="small">Payment link coming soon.</div>'}
+        <h4>${t('plan_' + key)}</h4>
+        <div class="price">$${p[key].usd} <small>${t('about_aed', { x: aed(p[key].usd) })}</small></div>
+        <div>${t('plan_line', { a: p[key].ads, p: config.plan_days, d: config.ad_days })}</div>
+        ${config.pay_links[key] ? `<a class="btn btn-gold" href="${esc(config.pay_links[key])}" target="_blank" rel="noopener">${t('pay_with', { u: p[key].usd })}</a>` : `<div class="small">${t('pay_soon')}</div>`}
         <form class="payf" data-plan="${key}">
-          <div class="field"><label>After paying: payment reference or payer name</label><input name="reference" required maxlength="120"></div>
-          <button class="btn btn-navy" type="submit">I have paid</button>
+          <div class="field"><label>${t('after_paying')}</label><input name="reference" required maxlength="120"></div>
+          <button class="btn btn-navy" type="submit">${t('i_paid')}</button>
         </form>
       </div>`;
     view.innerHTML = `<section class="panel wide">
       <div class="row" style="justify-content:space-between">
-        <h2>My account</h2>
-        <div class="row">${me.user.is_admin ? '<a class="btn btn-navy" href="#/admin">Admin</a>' : '<button class="btn btn-navy" id="contactAdmin">✉ Contact admin</button>'}<a class="btn btn-line" href="#/messages">Messages${unread ? ' (' + unread + ')' : ''}</a><a class="btn btn-gold" href="#/post">Post an ad</a><button class="btn btn-line" id="out">Log out</button></div>
+        <h2>${t('my_account')}</h2>
+        <div class="row">${me.user.is_admin ? `<a class="btn btn-navy" href="#/admin">${t('admin')}</a>` : `<button class="btn btn-navy" id="contactAdmin">${t('contact_admin')}</button>`}<a class="btn btn-line" href="#/messages">${t('messages')}${unread ? ' (' + unread + ')' : ''}</a><a class="btn btn-gold" href="#/post">${t('post_an_ad')}</a><button class="btn btn-line" id="out">${t('logout')}</button></div>
       </div>
-      <p class="sub">${esc(me.user.name)}${me.user.company ? ' · ' + esc(me.user.company) : ''} · ${esc(fmtPhone(me.user.phone))}</p>
+      <p class="sub">${esc(me.user.name)}${me.user.company ? ' · ' + esc(me.user.company) : ''} · <span dir="ltr">${esc(fmtPhone(me.user.phone))}</span></p>
       <div class="balance">
-        <div class="stat"><b>${me.balance.left}</b><span>ads left</span></div>
-        <div class="stat"><b>${me.balance.next_expiry ? fmtDate(me.balance.next_expiry) : '—'}</b><span>next plan expiry</span></div>
-        <div class="stat"><b>${me.ads.filter((a) => a.status === 'approved' && a.expires_at > Date.now()).length}</b><span>ads live now</span></div>
+        <div class="stat"><b>${me.balance.left}</b><span>${t('ads_left')}</span></div>
+        <div class="stat"><b>${me.balance.next_expiry ? fmtDate(me.balance.next_expiry) : '—'}</b><span>${t('next_expiry')}</span></div>
+        <div class="stat"><b>${me.ads.filter((a) => a.status === 'approved' && a.expires_at > Date.now()).length}</b><span>${t('live_now')}</span></div>
       </div>
       <div id="m"></div>
-      ${isInstalled() ? '' : '<div class="install-tip">📲 <b>Get the app</b> on your phone, tablet or computer: tap <b>Get the app</b> at the top of the page.</div>'}
-      <h3>Buy more ads</h3>
-      <p class="small">1. Tap the pay button and pay on Payoneer. 2. Come back and tap “I have paid” with your payment reference. 3. We activate your ads after checking the payment.</p>
+      ${isInstalled() ? '' : `<div class="install-tip">${t('install_tip')}</div>`}
+      <h3>${t('buy_more')}</h3>
+      <p class="small">${t('pay_steps')}</p>
       <div class="plans">${planCard('basic')}${planCard('pro')}</div>
-      <h3>My plans</h3>
-      <div class="tbl"><table class="list"><thead><tr><th>Plan</th><th>Ads</th><th>Used</th><th>Status</th><th>Expires</th></tr></thead><tbody>
-        ${me.credits.map((c) => `<tr><td>${esc(c.plan)}</td><td>${c.ads_total}</td><td>${c.ads_used}</td><td>${statusBadge(c.status)}</td><td>${c.plan === 'free' ? 'No expiry' : fmtDate(c.expires_at)}</td></tr>`).join('') || '<tr><td colspan="5">No plans yet.</td></tr>'}
+      <h3>${t('my_plans')}</h3>
+      <div class="tbl"><table class="list"><thead><tr><th>${t('th_plan')}</th><th>${t('th_ads')}</th><th>${t('th_used')}</th><th>${t('th_status')}</th><th>${t('th_expires')}</th></tr></thead><tbody>
+        ${me.credits.map((c) => `<tr><td>${t('plan_' + c.plan)}</td><td>${c.ads_total}</td><td>${c.ads_used}</td><td>${statusBadge(c.status)}</td><td>${c.plan === 'free' ? t('no_expiry') : fmtDate(c.expires_at)}</td></tr>`).join('') || `<tr><td colspan="5">${t('no_plans')}</td></tr>`}
       </tbody></table></div>
-      <h3>My ads</h3>
-      <div class="tbl"><table class="list"><thead><tr><th>Type</th><th>Product</th><th>Market</th><th>Quantity</th><th>Price</th><th>Status</th><th>Posted</th><th>Leaves board</th></tr></thead><tbody>
-        ${me.ads.map((a) => `<tr><td>${a.ad_type === 'buy' ? 'Buy request' : 'For sale'}</td><td>${esc(a.product)}</td><td>${esc(regionName(a.region)) || '—'}</td><td>${esc(a.quantity)}</td><td>${esc(a.price)}</td><td>${statusBadge(a.status, a.expires_at)}</td><td>${fmtDate(a.created_at)}</td><td>${fmtDate(a.expires_at)}</td></tr>`).join('') || '<tr><td colspan="8">No ads yet.</td></tr>'}
+      <h3>${t('my_ads')}</h3>
+      <div class="tbl"><table class="list"><thead><tr><th>${t('th_type')}</th><th>${t('th_product')}</th><th>${t('th_market')}</th><th>${t('th_qty')}</th><th>${t('th_price')}</th><th>${t('th_status')}</th><th>${t('th_posted')}</th><th>${t('th_leaves')}</th></tr></thead><tbody>
+        ${me.ads.map((a) => `<tr><td>${a.ad_type === 'buy' ? t('type_buy') : t('type_sale')}</td><td>${esc(L(a, 'product'))}</td><td>${esc(regionName(a.region)) || '—'}</td><td>${esc(a.quantity)}</td><td>${esc(a.price)}</td><td>${statusBadge(a.status, a.expires_at)}</td><td>${fmtDate(a.created_at)}</td><td>${fmtDate(a.expires_at)}</td></tr>`).join('') || `<tr><td colspan="8">${t('no_ads_yet')}</td></tr>`}
       </tbody></table></div>
     </section>`;
     $('#out').onclick = logout;
     const ca = $('#contactAdmin');
     if (ca) ca.onclick = async () => {
-      try { const t = await postJSON('/threads', { admin: true }); location.hash = '#/messages/' + t.id; } catch (e) { msg($('#m'), e.message); }
+      try { const th = await postJSON('/threads', { admin: true }); location.hash = '#/messages/' + th.id; } catch (e) { msg($('#m'), e.message); }
     };
     view.querySelectorAll('.payf').forEach((f) => {
       f.onsubmit = async (e) => {
@@ -454,7 +487,7 @@
           await postJSON('/plans/request', { plan: f.dataset.plan, reference: new FormData(f).get('reference') });
           await refreshMe();
           viewAccount();
-          msg($('#m'), 'Thank you! We will check your payment and activate your ads soon.', true);
+          msg($('#m'), t('pay_thanks'), true);
         } catch (err) { msg($('#m'), err.message); }
       };
     });
@@ -465,26 +498,34 @@
   function timeLabel(ms) {
     const d = new Date(ms);
     const today = new Date().toDateString() === d.toDateString();
-    return today ? d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : fmtDate(ms, true) + ' ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    const tm = d.toLocaleTimeString(DATE_LOCALE(), { hour: '2-digit', minute: '2-digit' });
+    return today ? tm : fmtDate(ms, true) + ' ' + tm;
+  }
+  function threadTitle(s) {
+    if (!s) return '';
+    if (s === 'Jebel Ali Business Hub support') return t('th_support');
+    if (s.startsWith('Offer: ')) return t('th_offer') + ': ' + s.slice(7);
+    if (s.startsWith('Buy request: ')) return t('th_buyreq') + ': ' + s.slice(13);
+    return s;
   }
   async function viewMessages() {
     if (!me) { location.hash = '#/login?next=messages'; return; }
     let d;
     try { d = await api('/threads'); } catch (e) { view.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
     view.innerHTML = `<section class="panel">
-      <div class="row" style="justify-content:space-between"><h2>Messages</h2>
-        <div class="row">${me.user.is_admin ? '' : '<button class="btn btn-navy" id="contactAdmin">✉ Contact admin</button>'}<a href="#/account">My account</a></div></div>
-      <p class="sub">Your conversations with ${me.user.is_admin ? 'users' : 'sellers, buyers and the admin'}.</p>
+      <div class="row" style="justify-content:space-between"><h2>${t('messages')}</h2>
+        <div class="row">${me.user.is_admin ? '' : `<button class="btn btn-navy" id="contactAdmin">${t('contact_admin')}</button>`}<a href="#/account">${t('my_account')}</a></div></div>
+      <p class="sub">${me.user.is_admin ? t('msgs_sub_admin') : t('msgs_sub_user')}</p>
       <div id="m"></div>
-      <div class="threads">${d.threads.map((t) => `<a class="thread" href="#/messages/${t.id}">
-          <div class="th-top"><b>${esc(t.with_admin ? 'Admin – Jebel Ali Business Hub' : t.other_name)}</b>${t.unread ? `<span class="dot">${t.unread}</span>` : ''}<span class="th-time">${timeLabel(t.updated_at)}</span></div>
-          <div class="th-ad">${esc(t.ad_title || '')}${t.other_company && !t.with_admin ? ' · ' + esc(t.other_company) : ''}</div>
-          <div class="th-last">${esc(t.last_body || 'No messages yet')}</div>
-        </a>`).join('') || '<p class="small">No conversations yet. Tap a note on the board and choose “Message seller”, or contact the admin.</p>'}</div>
+      <div class="threads">${d.threads.map((th) => `<a class="thread" href="#/messages/${th.id}">
+          <div class="th-top"><b>${esc(th.with_admin && !me.user.is_admin ? t('admin_name') : th.other_name)}</b>${th.unread ? `<span class="dot">${th.unread}</span>` : ''}<span class="th-time">${timeLabel(th.updated_at)}</span></div>
+          <div class="th-ad">${esc(threadTitle(th.ad_title))}${th.other_company && !th.with_admin ? ' · ' + esc(th.other_company) : ''}</div>
+          <div class="th-last">${esc(th.last_body || t('no_msgs_yet'))}</div>
+        </a>`).join('') || `<p class="small">${t('no_convs')}</p>`}</div>
     </section>`;
     const ca = $('#contactAdmin');
     if (ca) ca.onclick = async () => {
-      try { const t = await postJSON('/threads', { admin: true }); location.hash = '#/messages/' + t.id; } catch (e) { msg($('#m'), e.message); }
+      try { const th = await postJSON('/threads', { admin: true }); location.hash = '#/messages/' + th.id; } catch (e) { msg($('#m'), e.message); }
     };
   }
   async function viewChat(id) {
@@ -492,18 +533,18 @@
     let d;
     try { d = await api('/threads/' + id); } catch (e) { view.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
     let lastId = 0;
-    const who = d.thread.with_admin ? (me.user.is_admin ? d.other.name : 'Admin – Jebel Ali Business Hub') : d.other.name + (d.other.company ? ' · ' + d.other.company : '');
+    const who = d.thread.with_admin ? (me.user.is_admin ? d.other.name : t('admin_name')) : d.other.name + (d.other.company ? ' · ' + d.other.company : '');
     view.innerHTML = `<section class="panel chat">
-      <div class="row" style="justify-content:space-between"><a href="#/messages">← All messages</a>${d.thread.ad_id ? `<a href="#/ad/${d.thread.ad_id}">View ad</a>` : ''}</div>
+      <div class="row" style="justify-content:space-between"><a href="#/messages">${t('all_msgs')}</a>${d.thread.ad_id ? `<a href="#/ad/${d.thread.ad_id}">${t('view_ad')}</a>` : ''}</div>
       <h2>${esc(who)}</h2>
-      <p class="sub">${esc(d.thread.ad_title || '')}</p>
+      <p class="sub">${esc(threadTitle(d.thread.ad_title))}</p>
       <div class="msgs" id="msgs"></div>
-      <form id="sf" class="send"><label class="sr" for="mt">Message</label><textarea id="mt" rows="2" maxlength="1000" placeholder="Type a message…" required></textarea><button class="btn btn-gold" type="submit">Send</button></form>
+      <form id="sf" class="send"><label class="sr" for="mt">${t('messages')}</label><textarea id="mt" rows="2" maxlength="1000" placeholder="${esc(t('type_msg'))}" required></textarea><button class="btn btn-gold" type="submit">${t('send')}</button></form>
       <div id="m"></div>
     </section>`;
     const box = $('#msgs');
     const add = (list) => {
-      if (!list.length) { if (!lastId) box.innerHTML = '<p class="small">No messages yet. Say hello!</p>'; return; }
+      if (!list.length) { if (!lastId) box.innerHTML = `<p class="small">${t('say_hello')}</p>`; return; }
       if (!lastId) box.innerHTML = '';
       box.insertAdjacentHTML('beforeend', list.map((x) => `<div class="bubble ${x.sender_id === d.me ? 'mine' : ''}"><div>${esc(x.body)}</div><span>${timeLabel(x.created_at)}</span></div>`).join(''));
       lastId = list[list.length - 1].id;
@@ -518,11 +559,11 @@
     clearInterval(chatTimer);
     chatTimer = setInterval(poll, 8000);
     const send = async () => {
-      const t = $('#mt');
-      const body = t.value.trim();
+      const ta = $('#mt');
+      const body = ta.value.trim();
       if (!body) return;
-      t.value = '';
-      try { await postJSON(`/threads/${id}/messages`, { body }); await poll(); } catch (e) { msg($('#m'), e.message); t.value = body; }
+      ta.value = '';
+      try { await postJSON(`/threads/${id}/messages`, { body }); await poll(); } catch (e) { msg($('#m'), e.message); ta.value = body; }
     };
     $('#sf').onsubmit = (e) => { e.preventDefault(); send(); };
     $('#mt').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
@@ -591,10 +632,14 @@
   function renderAcctBox() {
     const box = $('#acctBox');
     if (!box) return;
-    const inst = isInstalled() ? '' : '<button type="button" id="hdrInstall">📲 <span class="long">Get the app</span><span class="short">App</span></button>';
-    box.innerHTML = inst + (me
-      ? `<a href="#/messages" class="${unread ? 'has-unread' : ''}">✉ Messages${unread ? ` <span class="dot">${unread}</span>` : ''}</a><button type="button" id="hdrOut">Log out</button>`
-      : '<a href="#/login">Log in</a>');
+    const small = window.matchMedia('(max-width: 820px)').matches;
+    const inst = isInstalled() ? '' : `<button type="button" id="hdrInstall">📲 <span class="long">${t('get_app')}</span><span class="short">${t('app_short')}</span></button>`;
+    const langSel = `<label class="sr" for="langSel">Language</label><select id="langSel" class="lang-sel" aria-label="Language">
+        <option value="en" ${lang === 'en' ? 'selected' : ''}>EN</option><option value="ar" ${lang === 'ar' ? 'selected' : ''}>${small ? 'ع' : 'عربي'}</option><option value="zh" ${lang === 'zh' ? 'selected' : ''}>${small ? '中' : '中文'}</option></select>`;
+    box.innerHTML = langSel + inst + (me
+      ? `<a href="#/messages" class="${unread ? 'has-unread' : ''}">✉ <span class="long">${t('messages')}</span>${unread ? ` <span class="dot">${unread}</span>` : ''}</a><button type="button" id="hdrOut" aria-label="${esc(t('logout'))}"><span class="long">${t('logout')}</span><span class="short">⏻</span></button>`
+      : `<a href="#/login">${t('login')}</a>`);
+    $('#langSel').onchange = (e) => setLang(e.target.value);
     const b = $('#hdrOut');
     if (b) b.onclick = logout;
     const ib = $('#hdrInstall');
@@ -622,27 +667,40 @@
       return;
     }
     const k = deviceKind();
-    const steps = {
-      ios: ['Tap the <b>Share</b> button <span class="key">⬆️</span> at the bottom (iPhone) or top (iPad) of Safari.', 'Scroll down and tap <b>Add to Home Screen</b> <span class="key">➕</span>.', 'Tap <b>Add</b>. The Jebel Ali Business Hub icon appears on your home screen.'],
-      'ios-other': ['Open this page in <b>Safari</b> (iPhone and iPad can only install apps from Safari).', 'Tap <b>Share</b> <span class="key">⬆️</span>, then <b>Add to Home Screen</b>.', 'Tap <b>Add</b>.'],
-      'mac-safari': ['In the Safari menu bar, click <b>File</b>.', 'Click <b>Add to Dock</b>.', 'Click <b>Add</b>. The app appears in your Dock.'],
-      android: ['Tap the browser menu <span class="key">⋮</span> at the top right.', 'Tap <b>Install app</b> or <b>Add to Home screen</b>.', 'Tap <b>Install</b>. The icon appears on your home screen.'],
-      desktop: ['In Chrome or Edge, click the install icon <span class="key">⊕</span> at the right end of the address bar, or open the browser menu <span class="key">⋮</span>.', 'Choose <b>Install Jebel Ali Business Hub</b> (Edge: <b>Apps → Install this site as an app</b>).', 'Click <b>Install</b>. The app opens in its own window with an icon on your desktop.'],
-    }[k];
+    const steps = t({ ios: 'steps_ios', 'ios-other': 'steps_ios_other', 'mac-safari': 'steps_mac', android: 'steps_android', desktop: 'steps_desktop' }[k]);
     const m = $('#modal');
     m.innerHTML = `<div class="modal-bg" data-close="1"></div>
-      <section class="modal-card install-card" role="dialog" aria-modal="true" aria-label="Get the app">
-        <button class="modal-x" data-close="1" aria-label="Close">✕</button>
+      <section class="modal-card install-card" role="dialog" aria-modal="true" aria-label="${esc(t('get_app'))}">
+        <button class="modal-x" data-close="1" aria-label="${esc(t('close'))}">✕</button>
         <div class="modal-body">
           <img src="/icon-192.png" alt="" class="install-icon">
-          <h2>Get the Jebel Ali Business Hub app</h2>
-          <p class="sub">Free · works on phone, tablet, laptop and desktop · no app store needed</p>
+          <h2>${t('app_title')}</h2>
+          <p class="sub">${t('app_sub')}</p>
           <ol class="install-steps">${steps.map((x) => `<li>${x}</li>`).join('')}</ol>
-          <button class="btn btn-gold" data-close="1">OK</button>
+          <button class="btn btn-gold" data-close="1">${t('ok')}</button>
         </div>
       </section>`;
     m.hidden = false;
     m.onclick = (e) => { if (e.target.closest('[data-close]')) closeModal(); };
+  }
+
+  function applyStaticText() {
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;
+    document.querySelectorAll('[data-i18n]').forEach((el) => { el.innerHTML = t(el.dataset.i18n); });
+    const small = window.matchMedia('(max-width: 820px)').matches;
+    $('#search').placeholder = small ? t('search_short') : t('search');
+    setNav();
+  }
+  function setLang(l) {
+    if (!LANGS.includes(l)) return;
+    lang = l;
+    try { localStorage.setItem('jabh_lang', l); } catch (e) { /* ignore */ }
+    applyStaticText();
+    renderRegionMenu();
+    loadCategories().then(setNav);
+    renderAcctBox();
+    if (!$('#modal').hidden) closeModal();
+    route();
   }
 
   async function logout() {
@@ -675,7 +733,7 @@
   }
 
   async function start() {
-    if (window.matchMedia('(max-width: 820px)').matches) $('#search').placeholder = 'Search';
+    applyStaticText();
     try { config = { ...config, ...(await api('/config')) }; } catch (e) { /* board still loads */ }
     wireNav();
     await Promise.all([refreshMe(), loadCategories(), loadStats()]);
