@@ -109,6 +109,7 @@ async function adsLeft(env, userId) {
 function publicAd(a) {
   return {
     id: a.id,
+    ad_type: a.ad_type === 'buy' ? 'buy' : 'sale',
     product: a.product,
     specification: a.specification,
     origin: a.origin,
@@ -186,13 +187,11 @@ export async function onRequest(context) {
   try {
     // ----- public -----
     if (method === 'GET' && path === '/config') {
-      const t = await env.DB.prepare("SELECT value FROM settings WHERE key = 'ticker'").first();
       return json({
         plans: PLANS,
         ad_days: AD_DAYS,
         plan_days: PLAN_DAYS,
         categories: CATEGORIES,
-        ticker: t ? t.value : '',
         pay_links: { basic: env.PAYONEER_LINK_BASIC || '', pro: env.PAYONEER_LINK_PRO || '' },
       });
     }
@@ -203,11 +202,13 @@ export async function onRequest(context) {
       const q = clean(url.searchParams.get('q'), 40).toLowerCase();
       const cat = clean(url.searchParams.get('cat'), 20);
       const recent = url.searchParams.get('recent') === '1';
+      const type = url.searchParams.get('type');
       const now = Date.now();
       let sql = "SELECT * FROM ads WHERE status = 'approved' AND expires_at > ?";
       const args = [now];
       if (cat && CATEGORIES.includes(cat)) { sql += ' AND category = ?'; args.push(cat); }
       if (recent) { sql += ' AND approved_at > ?'; args.push(now - DAY); }
+      if (type === 'buy' || type === 'sale') { sql += ' AND ad_type = ?'; args.push(type); }
       if (q) {
         sql += ' AND (LOWER(product) LIKE ? OR LOWER(specification) LIKE ? OR LOWER(origin) LIKE ? OR LOWER(location) LIKE ?)';
         const like = `%${q}%`;
@@ -308,6 +309,7 @@ export async function onRequest(context) {
 
     if (method === 'POST' && path === '/ads') {
       const form = await request.formData();
+      const adType = form.get('ad_type') === 'buy' ? 'buy' : 'sale';
       const fields = {
         product: clean(form.get('product'), 60),
         specification: clean(form.get('specification'), 60),
@@ -350,8 +352,8 @@ export async function onRequest(context) {
       if (!upd.meta.changes) return fail('You have no ads left. Please choose a plan.', 402);
 
       const r = await env.DB.prepare(
-        "INSERT INTO ads (user_id, credit_id, product, specification, origin, quantity, price, location, payment, whatsapp, category, photo_id, ai_note, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)"
-      ).bind(user.id, credit.id, ai.product, ai.specification, ai.origin, ai.quantity, ai.price, ai.location, ai.payment, user.phone, ai.category, photoId, note, now).run();
+        "INSERT INTO ads (user_id, credit_id, ad_type, product, specification, origin, quantity, price, location, payment, whatsapp, category, photo_id, ai_note, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)"
+      ).bind(user.id, credit.id, adType, ai.product, ai.specification, ai.origin, ai.quantity, ai.price, ai.location, ai.payment, user.phone, ai.category, photoId, note, now).run();
       return json({ ok: true, id: r.meta.last_row_id, note });
     }
 
@@ -385,12 +387,10 @@ export async function onRequest(context) {
         const { results: pendingPay } = await env.DB.prepare(
           "SELECT c.*, u.name, u.phone, u.company FROM credits c JOIN users u ON u.id = c.user_id WHERE c.status = 'pending' ORDER BY c.created_at ASC LIMIT 100"
         ).all();
-        const t = await env.DB.prepare("SELECT value FROM settings WHERE key = 'ticker'").first();
         return json({
           stats,
           pending_ads: pendingAds.map((a) => ({ ...publicAd(a), seller: a.seller, company: a.company, ai_note: a.ai_note })),
           pending_payments: pendingPay,
-          ticker: t ? t.value : '',
         });
       }
 
@@ -426,13 +426,6 @@ export async function onRequest(context) {
         return json({ ok: true });
       }
 
-      if (method === 'POST' && path === '/admin/settings') {
-        const b = await request.json();
-        const ticker = clean(b.ticker, 300);
-        await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('ticker', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
-          .bind(ticker).run();
-        return json({ ok: true });
-      }
     }
 
     return fail('Not found.', 404);
