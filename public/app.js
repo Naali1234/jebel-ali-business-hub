@@ -55,7 +55,7 @@
     const isBuy = a.ad_type === 'buy';
     const f = [];
     if (a.origin) f.push(['origin', 'Origin', a.origin]);
-    if (a.region) f.push(['region', 'Region', regionName(a.region)]);
+    if (a.region && !isBuy) f.push(['region', 'Market', regionName(a.region)]);
     f.push(['quantity', 'Quantity', a.quantity]);
     if (a.price) f.push(['price', 'Price', a.price]);
     f.push(['location', isBuy ? 'Delivery' : 'Location', a.location]);
@@ -75,7 +75,7 @@
     const facts = factList(a);
     return `<div class="note-wrap" data-id="${a.id || ''}" ${a.id ? 'role="button" tabindex="0" aria-label="Open details: ' + esc(a.product) + '"' : ''}>
       <span class="pin p${(n + 1) % 6}" aria-hidden="true"></span>
-      <article class="note c${n}">
+      <article class="note c${n}${a.photo ? '' : ' no-photo'}">
         <div class="note-left">
           <span class="tag ${isBuy ? 'buy' : 'sale'}">${isBuy ? 'BUY REQUEST' : 'FOR SALE'}</span>
           <h3>${esc(a.product)}</h3>
@@ -192,6 +192,15 @@
   }
   function goBoard() {
     if (location.hash !== '#/' && location.hash !== '') location.hash = '#/'; else loadBoard(true);
+  }
+
+  async function loadStats() {
+    try {
+      const d = await api('/stats');
+      $('#stLive').textContent = d.live;
+      $('#stMarkets').textContent = d.markets;
+      $('#stNew').textContent = d.new_today;
+    } catch (e) { /* keep dashes */ }
   }
 
   async function loadCategories() {
@@ -312,7 +321,7 @@
         <div class="field"><label for="a1">2. Product name</label><input id="a1" name="product" maxlength="60" required placeholder="e.g. Sugar"></div>
         <div class="field"><label for="a2">3. Specification</label><input id="a2" name="specification" maxlength="60" placeholder="e.g. ICUMSA 45"></div>
         <div class="field"><label for="a3">4. Origin</label><input id="a3" name="origin" maxlength="40" placeholder="e.g. Brazil"></div>
-        <div class="field"><label for="a3r" id="lr">5. Region <span class="hint">where the goods are</span></label><select id="a3r" name="region" required>${regionOpts}</select></div>
+        <div class="field" id="regField"><label for="a3r">5. Region <span class="hint">the market where you want to sell</span></label><select id="a3r" name="region" required>${regionOpts}</select></div>
         <div class="field"><label for="a4" id="l4">6. Available quantity</label><input id="a4" name="quantity" maxlength="40" required placeholder="e.g. 50,000 MT"></div>
         <div class="field"><label for="a5">7. Price</label><input id="a5" name="price" maxlength="40" required placeholder="e.g. $480 / MT"></div>
         <div class="field"><label for="a6" id="l6">8. Location</label><input id="a6" name="location" maxlength="60" required placeholder="e.g. Jebel Ali Warehouse"></div>
@@ -335,11 +344,12 @@
       const buy = fd.get('ad_type') === 'buy';
       $('#l4').textContent = buy ? '6. Quantity required' : '6. Available quantity';
       $('#l6').textContent = buy ? '8. Delivery location' : '8. Location';
-      $('#lr').innerHTML = `5. Region <span class="hint">${buy ? 'where the goods are delivered' : 'where the goods are'}</span>`;
+      $('#regField').hidden = buy;
+      $('#a3r').required = !buy;
       $('#cnt').textContent = String((fd.get('details') || '').length);
       const a = {
         ad_type: fd.get('ad_type'), id: 0, product: fd.get('product') || 'Product name', specification: fd.get('specification'), origin: fd.get('origin'),
-        region: fd.get('region'), quantity: fd.get('quantity') || '—', price: fd.get('price'), location: fd.get('location') || '—', payment: fd.get('payment') || '—',
+        region: buy ? '' : fd.get('region'), quantity: fd.get('quantity') || '—', price: fd.get('price'), location: fd.get('location') || '—', payment: fd.get('payment') || '—',
         whatsapp: me.user.phone, photo: photoURL || null, approved_at: Date.now(),
       };
       $('#pv').innerHTML = noteHTML(a, 1);
@@ -418,8 +428,8 @@
         ${me.credits.map((c) => `<tr><td>${esc(c.plan)}</td><td>${c.ads_total}</td><td>${c.ads_used}</td><td>${statusBadge(c.status)}</td><td>${c.plan === 'free' ? 'No expiry' : fmtDate(c.expires_at)}</td></tr>`).join('') || '<tr><td colspan="5">No plans yet.</td></tr>'}
       </tbody></table></div>
       <h3>My ads</h3>
-      <div class="tbl"><table class="list"><thead><tr><th>Type</th><th>Product</th><th>Region</th><th>Quantity</th><th>Price</th><th>Status</th><th>Posted</th><th>Leaves board</th></tr></thead><tbody>
-        ${me.ads.map((a) => `<tr><td>${a.ad_type === 'buy' ? 'Buy request' : 'For sale'}</td><td>${esc(a.product)}</td><td>${esc(regionName(a.region))}</td><td>${esc(a.quantity)}</td><td>${esc(a.price)}</td><td>${statusBadge(a.status, a.expires_at)}</td><td>${fmtDate(a.created_at)}</td><td>${fmtDate(a.expires_at)}</td></tr>`).join('') || '<tr><td colspan="8">No ads yet.</td></tr>'}
+      <div class="tbl"><table class="list"><thead><tr><th>Type</th><th>Product</th><th>Market</th><th>Quantity</th><th>Price</th><th>Status</th><th>Posted</th><th>Leaves board</th></tr></thead><tbody>
+        ${me.ads.map((a) => `<tr><td>${a.ad_type === 'buy' ? 'Buy request' : 'For sale'}</td><td>${esc(a.product)}</td><td>${esc(regionName(a.region)) || '—'}</td><td>${esc(a.quantity)}</td><td>${esc(a.price)}</td><td>${statusBadge(a.status, a.expires_at)}</td><td>${fmtDate(a.created_at)}</td><td>${fmtDate(a.expires_at)}</td></tr>`).join('') || '<tr><td colspan="8">No ads yet.</td></tr>'}
       </tbody></table></div>
     </section>`;
     $('#out').onclick = logout;
@@ -462,7 +472,7 @@
       <h3>Ads waiting approval</h3>
       ${d.pending_ads.map((a) => `<div class="pending-card">${noteHTML({ ...a, approved_at: null, id: 0 })}<div>
           <p><b>Seller:</b> ${esc(a.seller)}${a.company ? ' · ' + esc(a.company) : ''}</p>
-          <p class="small">Posted ${fmtDate(a.created_at)} · Region: ${esc(regionName(a.region))}</p>
+          <p class="small">Posted ${fmtDate(a.created_at)}${a.region ? ' · Market: ' + esc(regionName(a.region)) : ''}</p>
           ${a.details ? `<p><b>More details:</b><br><span class="details">${esc(a.details)}</span></p>` : ''}
           ${a.ai_note ? `<p class="msg err">${esc(a.ai_note)}</p>` : ''}
           <div class="field" style="max-width:260px"><label for="cat${a.id}">Category <span class="hint">(edit if needed)</span></label><input id="cat${a.id}" value="${esc(a.category)}" maxlength="24"></div>
@@ -477,7 +487,7 @@
             const catInput = $('#cat' + b.dataset.ad);
             await postJSON(`/admin/ads/${b.dataset.ad}`, { action: b.dataset.a, category: catInput ? catInput.value : '' });
           } else await postJSON(`/admin/credits/${b.dataset.c}`, { action: b.dataset.a });
-          await loadCategories();
+          await Promise.all([loadCategories(), loadStats()]);
           viewAdmin();
         } catch (err) { msg($('#m'), err.message); b.disabled = false; }
       };
@@ -525,7 +535,7 @@
   async function start() {
     try { config = { ...config, ...(await api('/config')) }; } catch (e) { /* board still loads */ }
     wireNav();
-    await Promise.all([refreshMe(), loadCategories()]);
+    await Promise.all([refreshMe(), loadCategories(), loadStats()]);
     window.addEventListener('hashchange', route);
     route();
   }
