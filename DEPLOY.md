@@ -23,7 +23,7 @@ Cost: QAR 0. Uses Cloudflare's free plan and your existing GitHub account. Do th
 1. Open **https://dash.cloudflare.com** → left menu **Storage & databases** → **D1 SQL database** → **Create database**.
 2. Name: `jebel-ali-db` → **Create**.
 3. Open the database → **Console** tab.
-4. Open `schema.sql` (from the zip) in Notepad, copy **all** of it, paste it into the Console, click **Execute**.
+4. Open `schema-one-line.sql` (from the zip) in Notepad, copy **all** of it, paste it into the Console, click **Execute**. (The Console takes one line only.)
 5. You should see the tables created (users, ads, credits, photos, sessions, settings, free_used).
 
 ## Step 3 – Create the website (Cloudflare Pages)

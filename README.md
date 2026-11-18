@@ -24,7 +24,8 @@ public/style.css           the design
 public/app.js              the screens (board, post ad, account, admin)
 public/logo.png, port.jpg   header logo and port photo
 functions/api/[[route]].js the server (database, login, ads, admin, AI)
-schema.sql                 database tables – run once in D1 Console
+schema.sql                 database tables (readable version)
+schema-one-line.sql        same tables as one line – paste this into the D1 Console
 ```
 
 ## Settings (Cloudflare → your Pages project → Settings)

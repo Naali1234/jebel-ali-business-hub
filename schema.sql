@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS ads (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL,
   credit_id INTEGER NOT NULL,
+  ad_type TEXT NOT NULL DEFAULT 'sale',   -- sale | buy
   product TEXT NOT NULL,
   specification TEXT,
   origin TEXT,
@@ -70,8 +71,6 @@ CREATE TABLE IF NOT EXISTS settings (
   value TEXT NOT NULL
 );
 
-INSERT OR IGNORE INTO settings (key, value) VALUES
-  ('ticker', 'Jebel Ali Port – Extended Operating Hours  |  New Warehousing Facilities Available');
 
 CREATE INDEX IF NOT EXISTS idx_ads_board ON ads (status, expires_at);
 CREATE INDEX IF NOT EXISTS idx_ads_user ON ads (user_id);
