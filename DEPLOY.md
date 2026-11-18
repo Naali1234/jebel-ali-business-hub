@@ -68,9 +68,8 @@ Pages project → **Deployments** → on the latest deployment click **⋯** →
 
 ## Daily use
 
-- **New ad** → Admin → *Ads waiting approval* → **Approve** (goes live for 5 days) or **Reject** (ad returned to the seller).
-- **Payment** → check it arrived in Payoneer → Admin → *Payments to check* → **Activate** (seller gets 10 or 25 ads for 90 days).
-- **Latest Updates bar** → Admin → edit the text → **Save**.
+- **New ad** → Admin → *Ads waiting approval* → **Approve** (goes live for 3 days; you can edit the category first) or **Reject** (ad returned to the seller).
+- **Payment** → check it arrived in Payoneer → Admin → *Payments to check* → **Activate** (seller gets 20 or 50 ads for 90 days).
 
 ## Updating the app later
 

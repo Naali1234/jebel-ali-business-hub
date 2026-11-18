@@ -8,13 +8,13 @@ Runs free on **Cloudflare Pages + D1** (same account as LessonMate is fine). AI 
 
 | Area | Features |
 |---|---|
-| Board | Cork-board design, 4 notes per row on desktop, 2 on mobile, newest first, 20 at a time with "Show more", search, categories, Recent Posts (last 24 h) |
-| Sellers | Sign up / log in with WhatsApp number + password · 1 free ad per WhatsApp number (ever) · Post an ad: Product name, Specification, Origin, Available quantity, Price, Location, Payment term, WhatsApp number (automatic), Photo (optional) · Live preview · My account: ads left, plans, ads and their status |
-| Plans | Free: 1 ad, no expiry · Basic $10: 10 ads, 90 days · Pro $20: 25 ads, 90 days · Each ad shows for 5 days after approval |
+| Board | Cork-board sticky notes (4 per row on large screens, 3 on laptops, 2 on phones) with big photo and posted date, newest first, 20 at a time with "Show more". Menu: Home · Region · For Sale · Buy Requests · Recent Posts · Categories (built from live ads, with counts) · Search · Post. Tap a note for the detail window (big photo, all details, More details, seller, days left, WhatsApp / Call / Share) |
+| Sellers | Sign up / log in with WhatsApp number + password · 3 free ads per WhatsApp number (once) · Post an ad: Ad type (For Sale / Buy Request), Product name, Specification, Origin, Region (14, Dubai first), Quantity, Price, Location, Payment term, WhatsApp number (automatic), Photo (optional), More details (optional, 500 characters) · Live preview · My account: ads left, plans, ads and their status |
+| Plans | Free: 3 ads, no expiry · Basic $10 (AED 36.73): 20 ads, 90 days · Pro $20 (AED 73.45): 50 ads, 90 days · Each ad shows for 3 days after approval |
 | Payment | Seller pays on your Payoneer link, then taps "I have paid" with the reference. You activate the plan in Admin. |
-| Admin | Approve / reject ads (a rejected ad goes back to the seller's balance) · Activate / reject payments · Sales totals in USD and QAR · Edit the "Latest Updates" text |
-| AI (optional) | Haiku tidies the text (e.g. "50000 mt" → "50,000 MT"), picks the product picture category, and checks the seller's photo matches the product (ads without a photo show no picture) |
-| Automatic | Ads disappear after 5 days · Unused paid ads expire after 90 days · Photos of expired ads are deleted |
+| Admin | Approve / reject ads (edit the category before approving; a rejected ad goes back to the seller's balance) · Activate / reject payments · Sales totals in AED and USD |
+| AI (optional) | Haiku tidies the text (e.g. "50000 mt" → "50,000 MT"), picks a short category name (e.g. Rice, Copper), and checks the seller's photo matches the product (ads without a photo show no picture) |
+| Automatic | Ads disappear after 3 days · Unused paid ads expire after 90 days · Photos of expired ads are deleted |
 
 ## Files
 

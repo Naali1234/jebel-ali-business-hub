@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   expires_at INTEGER NOT NULL
 );
 
--- Ad packages: free (1 ad, no expiry), basic (10 ads / 90 days), pro (25 ads / 90 days)
+-- Ad packages: free (3 ads, no expiry), basic (20 ads / 90 days), pro (50 ads / 90 days)
 CREATE TABLE IF NOT EXISTS credits (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL,
@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS ads (
   user_id INTEGER NOT NULL,
   credit_id INTEGER NOT NULL,
   ad_type TEXT NOT NULL DEFAULT 'sale',   -- sale | buy
+  region TEXT NOT NULL DEFAULT 'dubai',   -- where the goods are
   product TEXT NOT NULL,
   specification TEXT,
   origin TEXT,
@@ -50,14 +51,15 @@ CREATE TABLE IF NOT EXISTS ads (
   price TEXT NOT NULL DEFAULT '',
   location TEXT NOT NULL,
   payment TEXT NOT NULL,
+  details TEXT,                           -- optional 'More details'
   whatsapp TEXT NOT NULL,
-  category TEXT NOT NULL DEFAULT 'general',
+  category TEXT NOT NULL DEFAULT 'Other',
   photo_id INTEGER,
   ai_note TEXT,
   status TEXT NOT NULL,            -- pending | approved | rejected
   created_at INTEGER NOT NULL,
   approved_at INTEGER,
-  expires_at INTEGER               -- approved_at + 5 days
+  expires_at INTEGER               -- approved_at + 3 days
 );
 
 CREATE TABLE IF NOT EXISTS photos (
