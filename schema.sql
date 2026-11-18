@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS ads (
   user_id INTEGER NOT NULL,
   credit_id INTEGER NOT NULL,
   ad_type TEXT NOT NULL DEFAULT 'sale',   -- sale | buy
-  region TEXT NOT NULL DEFAULT 'dubai',   -- where the goods are
+  region TEXT NOT NULL DEFAULT '',        -- market where the seller wants to sell (empty for buy requests)
   product TEXT NOT NULL,
   specification TEXT,
   origin TEXT,
