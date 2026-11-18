@@ -16,6 +16,9 @@ Runs free on **Cloudflare Pages + D1** (same account as LessonMate is fine). AI 
 | AI (optional) | Haiku tidies the text (e.g. "50000 mt" → "50,000 MT"), picks a short category name (e.g. Rice, Copper), and checks the seller's photo matches the product (ads without a photo show no picture) |
 | Automatic | Ads disappear after 3 days · Unused paid ads expire after 90 days · Photos of expired ads are deleted |
 
+| Messages | In-app chat: buyers ↔ sellers ("Message seller" in the detail window) and any user ↔ admin ("Contact admin"). Unread count shows in the header |
+| App | Installable from the website ("Install app" on Android, "Add to Home Screen" on iPhone) – works like an app, with the gold-buildings icon |
+
 ## Files
 
 ```
