@@ -29,12 +29,16 @@
 
   <nav class="nav" aria-label="Main">
     <button class="nav-btn" data-f="all"><span class="ic" aria-hidden="true">⌂</span>Home</button>
+    <div class="dd-wrap" id="regWrap">
+      <button class="nav-btn" id="regBtn" aria-haspopup="true" aria-expanded="false"><span class="ic" aria-hidden="true">🌍</span><span id="regLabel">Region</span> ▾</button>
+      <div class="dd-menu" id="regMenu"></div>
+    </div>
     <button class="nav-btn" data-f="sale"><span class="ic" aria-hidden="true">◆</span>For Sale</button>
     <button class="nav-btn" data-f="buy"><span class="ic" aria-hidden="true">▣</span>Buy Requests</button>
     <button class="nav-btn" data-f="recent"><span class="ic" aria-hidden="true">↻</span>Recent Posts</button>
-    <div class="cat-wrap">
-      <button class="nav-btn" id="catBtn" aria-haspopup="true" aria-expanded="false"><span class="ic" aria-hidden="true">☰</span>Categories ▾</button>
-      <div class="cat-menu" id="catMenu"></div>
+    <div class="dd-wrap" id="catWrap">
+      <button class="nav-btn" id="catBtn" aria-haspopup="true" aria-expanded="false"><span class="ic" aria-hidden="true">☰</span><span id="catLabel">Categories</span> ▾</button>
+      <div class="dd-menu" id="catMenu"></div>
     </div>
     <label class="search">
       <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#0F2A4A" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -50,6 +54,7 @@
   <main id="view"></main>
 </div>
 
+<div class="modal" id="modal" hidden></div>
 <script src="/app.js"></script>
 </body>
 </html>
