@@ -42,28 +42,41 @@
   }
 
   // ---------- note card ----------
+  const ICONS = {
+    origin: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"/></svg>',
+    quantity: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2 3 7l9 5 9-5-9-5Zm-9 7v8l8 5v-8L3 9Zm10 5v8l8-5V9l-8 5Z"/></svg>',
+    price: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path fill-rule="evenodd" d="M3 3h10l8.3 8.3a1.5 1.5 0 0 1 0 2.1l-7.6 7.6a1.5 1.5 0 0 1-2.1 0L3 12.7V3Zm4.5 6a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z"/></svg>',
+    location: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path fill-rule="evenodd" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/></svg>',
+    payment: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path fill-rule="evenodd" d="M4 5h14a2 2 0 0 1 2 2v1h-5a4 4 0 0 0 0 8h5v1a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm11 5h7v4h-7a2 2 0 0 1 0-4Zm0 1.2a.8.8 0 1 0 0 1.6.8.8 0 0 0 0-1.6Z"/></svg>',
+  };
   function noteHTML(a, i) {
     const n = (a.id || i || 0) % 6;
+    const isBuy = a.ad_type === 'buy';
     const wa = String(a.whatsapp || '').replace(/\D/g, '');
-    const text = encodeURIComponent(`Hello, I saw your ${a.product} offer on Jebel Ali Business Hub.`);
+    const text = encodeURIComponent(`Hello, I saw your ${a.product} ${isBuy ? 'buy request' : 'offer'} on Jebel Ali Business Hub.`);
     const facts = [];
-    if (a.origin) facts.push(['Origin', a.origin]);
-    facts.push(['Quantity', a.quantity]);
-    if (a.price) facts.push(['Price', a.price]);
-    facts.push(['Location', a.location]);
-    facts.push(['Payment', a.payment]);
-    return `<article class="note c${n}">
+    if (a.origin) facts.push(['origin', 'Origin', a.origin]);
+    facts.push(['quantity', 'Quantity', a.quantity]);
+    if (a.price) facts.push(['price', 'Price', a.price]);
+    facts.push(['location', isBuy ? 'Delivery' : 'Location', a.location]);
+    facts.push(['payment', 'Payment', a.payment]);
+    return `<div class="note-wrap">
       <span class="pin p${(n + 1) % 6}" aria-hidden="true"></span>
-      <span class="tag">FOR SALE</span>
-      <div class="note-top"><h3>${esc(a.product)}</h3>${a.photo ? `<img src="${esc(a.photo)}" alt="${esc(a.product)}" loading="lazy">` : ''}</div>
-      ${a.specification ? `<div class="spec">${esc(a.specification)}</div>` : ''}
-      <ul class="facts">${facts.map(([k, v]) => `<li><span class="ck" aria-hidden="true">✓</span><span><span class="k">${k}:</span> ${esc(v)}</span></li>`).join('')}</ul>
-      <a class="wa" href="https://wa.me/${wa}?text=${text}" target="_blank" rel="noopener">${WA_ICON}${esc(fmtPhone(a.whatsapp))}</a>
-    </article>`;
+      <article class="note c${n}">
+        <div class="note-head">
+          <span class="tag ${isBuy ? 'buy' : 'sale'}">${isBuy ? 'BUY REQUEST' : 'FOR SALE'}</span>
+          <h3>${esc(a.product)}</h3>
+          ${a.specification ? `<div class="spec">${esc(a.specification)}</div>` : ''}
+        </div>
+        ${a.photo ? `<img class="note-photo" src="${esc(a.photo)}" alt="${esc(a.product)}" loading="lazy">` : ''}
+        <div class="facts">${facts.map(([ic, k, v]) => `${ICONS[ic]}<span class="k">${k}</span><span class="v">${esc(v)}</span>`).join('')}</div>
+        <a class="wa" href="https://wa.me/${wa}?text=${text}" target="_blank" rel="noopener">${WA_ICON}${esc(fmtPhone(a.whatsapp))}</a>
+      </article>
+      <span class="curl" aria-hidden="true"></span>
+    </div>`;
   }
 
   // ---------- board ----------
-  const NAV_EMPTY = { buy: 'Buy Requests', stock: 'Warehouse Stock', urgent: 'Urgent Deals' };
   function setNav() {
     document.querySelectorAll('.nav-btn[data-f]').forEach((b) => b.classList.toggle('on', b.dataset.f === board.filter && !board.cat));
     $('#catBtn').classList.toggle('on', !!board.cat);
@@ -71,14 +84,12 @@
   async function loadBoard(reset) {
     if (reset) { board.page = 0; board.ads = []; }
     setNav();
-    if (NAV_EMPTY[board.filter]) {
-      view.innerHTML = `<p class="empty">No ${NAV_EMPTY[board.filter]} yet.</p>`;
-      return;
-    }
     const qs = new URLSearchParams({ page: board.page });
     if (board.q) qs.set('q', board.q);
     if (board.cat) qs.set('cat', board.cat);
     if (board.filter === 'recent') qs.set('recent', '1');
+    if (board.filter === 'buy') qs.set('type', 'buy');
+    if (board.filter === 'sale') qs.set('type', 'sale');
     try {
       const data = await api('/ads?' + qs);
       board.ads = board.ads.concat(data.ads);
@@ -88,7 +99,7 @@
       return;
     }
     if (!board.ads.length) {
-      view.innerHTML = `<p class="empty">No offers here yet. Be the first — <a href="#/post">post your offer</a>.</p>`;
+      view.innerHTML = `<p class="empty">${board.filter === 'buy' ? 'No buy requests yet.' : board.filter === 'sale' ? 'No offers for sale yet.' : 'No offers here yet.'} Be the first — <a href="#/post">post yours</a>.</p>`;
       return;
     }
     view.innerHTML = `<div class="board">${board.ads.map(noteHTML).join('')}</div>` +
@@ -100,7 +111,7 @@
   function wireNav() {
     document.querySelectorAll('.nav-btn[data-f]').forEach((b) => {
       b.onclick = () => {
-        board.filter = b.dataset.f === 'live' ? 'live' : b.dataset.f;
+        board.filter = b.dataset.f;
         board.cat = '';
         if (location.hash !== '#/' && location.hash !== '') { location.hash = '#/'; } else { loadBoard(true); }
       };
@@ -189,19 +200,25 @@
     if (!me) { location.hash = '#/login?next=post'; return; }
     const left = me.balance.left;
     view.innerHTML = `<section class="panel">
-      <div class="row" style="justify-content:space-between"><h2>Post your offer</h2><a href="#/account">My account</a></div>
+      <div class="row" style="justify-content:space-between"><h2>Post your offer or request</h2><a href="#/account">My account</a></div>
       <p class="sub">Ads left: <b>${left}</b>. Each ad stays on the board for ${config.ad_days} days after approval.</p>
       ${left < 1 ? `<div class="msg err">You have no ads left. <a href="#/account">Choose a plan</a> to post more.</div>` : ''}
       <form id="f" ${left < 1 ? 'hidden' : ''}>
-        <div class="field"><label for="a1">1. Product name</label><input id="a1" name="product" maxlength="60" required placeholder="e.g. Sugar"></div>
-        <div class="field"><label for="a2">2. Specification</label><input id="a2" name="specification" maxlength="60" placeholder="e.g. ICUMSA 45"></div>
-        <div class="field"><label for="a3">3. Origin</label><input id="a3" name="origin" maxlength="40" placeholder="e.g. Brazil"></div>
-        <div class="field"><label for="a4">4. Available quantity</label><input id="a4" name="quantity" maxlength="40" required placeholder="e.g. 50,000 MT"></div>
-        <div class="field"><label for="a5">5. Price</label><input id="a5" name="price" maxlength="40" required placeholder="e.g. $480 / MT"></div>
-        <div class="field"><label for="a6">6. Location</label><input id="a6" name="location" maxlength="60" required placeholder="e.g. Jebel Ali Warehouse"></div>
-        <div class="field"><label for="a7">7. Payment term</label><input id="a7" name="payment" maxlength="40" required placeholder="e.g. LC / TT"></div>
-        <div class="field"><label for="a8w">8. WhatsApp number</label><input id="a8w" value="${esc(fmtPhone(me.user.phone))}" readonly></div>
-        <div class="field"><label for="a9">9. Photo <span class="hint">(optional)</span></label><input id="a9" name="photo" type="file" accept="image/*"></div>
+        <fieldset class="field"><legend>1. Ad type</legend>
+          <div class="choice">
+            <label><input type="radio" name="ad_type" value="sale" checked> For Sale</label>
+            <label><input type="radio" name="ad_type" value="buy"> Buy Request</label>
+          </div>
+        </fieldset>
+        <div class="field"><label for="a1">2. Product name</label><input id="a1" name="product" maxlength="60" required placeholder="e.g. Sugar"></div>
+        <div class="field"><label for="a2">3. Specification</label><input id="a2" name="specification" maxlength="60" placeholder="e.g. ICUMSA 45"></div>
+        <div class="field"><label for="a3">4. Origin</label><input id="a3" name="origin" maxlength="40" placeholder="e.g. Brazil"></div>
+        <div class="field"><label for="a4" id="l4">5. Available quantity</label><input id="a4" name="quantity" maxlength="40" required placeholder="e.g. 50,000 MT"></div>
+        <div class="field"><label for="a5">6. Price</label><input id="a5" name="price" maxlength="40" required placeholder="e.g. $480 / MT"></div>
+        <div class="field"><label for="a6" id="l6">7. Location</label><input id="a6" name="location" maxlength="60" required placeholder="e.g. Jebel Ali Warehouse"></div>
+        <div class="field"><label for="a7">8. Payment term</label><input id="a7" name="payment" maxlength="40" required placeholder="e.g. LC / TT"></div>
+        <div class="field"><label for="a8w">9. WhatsApp number</label><input id="a8w" value="${esc(fmtPhone(me.user.phone))}" readonly></div>
+        <div class="field"><label for="a9">10. Photo <span class="hint">(optional)</span></label><input id="a9" name="photo" type="file" accept="image/*"></div>
         <h3>Preview</h3>
         <div class="preview" id="pv"></div>
         <div id="m"></div>
@@ -213,14 +230,18 @@
     let photoURL = '';
     const preview = () => {
       const fd = new FormData(f);
+      const buy = fd.get('ad_type') === 'buy';
+      $('#l4').textContent = buy ? '5. Quantity required' : '5. Available quantity';
+      $('#l6').textContent = buy ? '7. Delivery location' : '7. Location';
       const a = {
-        id: 1, product: fd.get('product') || 'Product name', specification: fd.get('specification'), origin: fd.get('origin'),
+        ad_type: fd.get('ad_type'), id: 1, product: fd.get('product') || 'Product name', specification: fd.get('specification'), origin: fd.get('origin'),
         quantity: fd.get('quantity') || '—', price: fd.get('price'), location: fd.get('location') || '—', payment: fd.get('payment') || '—',
         whatsapp: me.user.phone, photo: photoURL || null,
       };
       $('#pv').innerHTML = noteHTML(a, 1);
     };
     f.addEventListener('input', preview);
+    f.addEventListener('change', preview);
     $('#a9').addEventListener('change', async (e) => {
       const file = e.target.files[0];
       photoBlob = null; photoURL = '';
@@ -293,11 +314,11 @@
         ${me.credits.map((c) => `<tr><td>${esc(c.plan)}</td><td>${c.ads_total}</td><td>${c.ads_used}</td><td>${statusBadge(c.status)}</td><td>${c.plan === 'free' ? 'No expiry' : fmtDate(c.expires_at)}</td></tr>`).join('') || '<tr><td colspan="5">No plans yet.</td></tr>'}
       </tbody></table></div>
       <h3>My ads</h3>
-      <div class="tbl"><table class="list"><thead><tr><th>Product</th><th>Quantity</th><th>Price</th><th>Status</th><th>Posted</th><th>Leaves board</th></tr></thead><tbody>
-        ${me.ads.map((a) => `<tr><td>${esc(a.product)}</td><td>${esc(a.quantity)}</td><td>${esc(a.price)}</td><td>${statusBadge(a.status, a.expires_at)}</td><td>${fmtDate(a.created_at)}</td><td>${fmtDate(a.expires_at)}</td></tr>`).join('') || '<tr><td colspan="6">No ads yet.</td></tr>'}
+      <div class="tbl"><table class="list"><thead><tr><th>Type</th><th>Product</th><th>Quantity</th><th>Price</th><th>Status</th><th>Posted</th><th>Leaves board</th></tr></thead><tbody>
+        ${me.ads.map((a) => `<tr><td>${a.ad_type === 'buy' ? 'Buy request' : 'For sale'}</td><td>${esc(a.product)}</td><td>${esc(a.quantity)}</td><td>${esc(a.price)}</td><td>${statusBadge(a.status, a.expires_at)}</td><td>${fmtDate(a.created_at)}</td><td>${fmtDate(a.expires_at)}</td></tr>`).join('') || '<tr><td colspan="7">No ads yet.</td></tr>'}
       </tbody></table></div>
     </section>`;
-    $('#out').onclick = async () => { await postJSON('/logout', {}); me = null; location.hash = '#/'; };
+    $('#out').onclick = logout;
     view.querySelectorAll('.payf').forEach((f) => {
       f.onsubmit = async (e) => {
         e.preventDefault();
@@ -341,8 +362,6 @@
           ${a.ai_note ? `<p class="msg err">${esc(a.ai_note)}</p>` : ''}
           <div class="row"><button class="btn btn-green" data-ad="${a.id}" data-a="approve">Approve</button><button class="btn btn-red" data-ad="${a.id}" data-a="reject">Reject (ad returned to seller)</button></div>
         </div></div>`).join('') || '<p class="small">No ads waiting.</p>'}
-      <h3>Latest Updates text</h3>
-      <form id="tf"><div class="field"><input name="ticker" maxlength="300" value="${esc(d.ticker)}"></div><button class="btn btn-navy" type="submit">Save</button></form>
     </section>`;
     view.querySelectorAll('button[data-a]').forEach((b) => {
       b.onclick = async () => {
@@ -354,20 +373,25 @@
         } catch (err) { msg($('#m'), err.message); b.disabled = false; }
       };
     });
-    $('#tf').onsubmit = async (e) => {
-      e.preventDefault();
-      try {
-        const ticker = new FormData(e.target).get('ticker');
-        await postJSON('/admin/settings', { ticker });
-        $('#ticker').textContent = ticker;
-        msg($('#m'), 'Saved.', true);
-      } catch (err) { msg($('#m'), err.message); }
-    };
   }
 
   // ---------- router ----------
   async function refreshMe() {
     try { const d = await api('/me'); me = d.user ? d : null; } catch (e) { me = null; }
+    renderAcctBox();
+  }
+  function renderAcctBox() {
+    const box = $('#acctBox');
+    if (!box) return;
+    box.innerHTML = me ? '<button type="button" id="hdrOut">Log out</button>' : '<a href="#/login">Log in</a>';
+    const b = $('#hdrOut');
+    if (b) b.onclick = logout;
+  }
+  async function logout() {
+    try { await postJSON('/logout', {}); } catch (e) { /* ignore */ }
+    me = null;
+    renderAcctBox();
+    if (location.hash === '#/' || location.hash === '') loadBoard(true); else location.hash = '#/';
   }
   function route() {
     const h = location.hash.replace(/^#\/?/, '');
@@ -384,7 +408,6 @@
 
   async function start() {
     try { config = await api('/config'); } catch (e) { /* board still loads */ }
-    $('#ticker').textContent = config.ticker || '';
     wireNav();
     await refreshMe();
     window.addEventListener('hashchange', route);
