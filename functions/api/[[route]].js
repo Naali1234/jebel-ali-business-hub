@@ -3,13 +3,19 @@
 // PAYONEER_LINK_PRO, ANTHROPIC_API_KEY (secret, optional), AI_MODEL (optional).
 
 const DAY = 86400000;
-const AD_DAYS = 5;
+const AD_DAYS = 3;
 const PLAN_DAYS = 90;
 const PLANS = {
-  basic: { ads: 10, usd: 10, label: 'Basic' },
-  pro: { ads: 25, usd: 20, label: 'Pro' },
+  basic: { ads: 20, usd: 10, label: 'Basic' },
+  pro: { ads: 50, usd: 20, label: 'Pro' },
 };
-const CATEGORIES = ['rice', 'sugar', 'wheat', 'corn', 'maize', 'cooking-oil', 'soybean', 'urea', 'palm-oil', 'cement', 'general'];
+const FREE_ADS = 3;
+const REGIONS = [
+  ['dubai', 'Dubai / UAE'], ['gcc', 'GCC'], ['china', 'China'], ['singapore', 'Singapore'], ['india', 'India'],
+  ['pakistan', 'Pakistan'], ['malaysia', 'Malaysia'], ['sea', 'Southeast Asia'], ['europe', 'Europe'],
+  ['russia', 'Russia & CIS'], ['africa', 'Africa'], ['samerica', 'South America'], ['usa', 'USA'], ['australia', 'Australia'],
+];
+const REGION_KEYS = REGIONS.map((r) => r[0]);
 const MAX_PHOTO_BYTES = 1500000;
 const PAGE_SIZE = 20;
 
@@ -59,22 +65,27 @@ function fromBase64(b64) {
   return out;
 }
 
-function guessCategory(text) {
-  const t = text.toLowerCase();
+function titleCase(t) {
+  return String(t || '').toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
+}
+
+// Short category name (1-2 words) used for the Categories menu
+function guessCategory(product) {
+  const t = String(product || '').toLowerCase();
   const map = [
-    ['cooking-oil', ['cooking oil', 'sunflower', 'rbd', 'vegetable oil', 'soybean oil']],
-    ['palm-oil', ['palm']],
-    ['soybean', ['soy']],
-    ['rice', ['rice', 'basmati', 'jasmine', 'parboiled']],
-    ['sugar', ['sugar', 'icumsa']],
-    ['wheat', ['wheat', 'flour']],
-    ['maize', ['maize']],
-    ['corn', ['corn']],
-    ['urea', ['urea', 'fertili', 'dap', 'npk']],
-    ['cement', ['cement', 'clinker', 'opc']],
+    ['Cooking Oil', ['cooking oil', 'sunflower oil', 'rbd', 'vegetable oil', 'soybean oil', 'olein']],
+    ['Palm Oil', ['palm']], ['Soybean', ['soy']], ['Rice', ['rice', 'basmati', 'jasmine', 'parboiled']],
+    ['Sugar', ['sugar', 'icumsa']], ['Wheat', ['wheat']], ['Flour', ['flour']], ['Maize', ['maize']], ['Corn', ['corn']],
+    ['Fertilizer', ['urea', 'fertili', 'dap', 'npk']], ['Cement', ['cement', 'clinker', 'opc']],
   ];
   for (const [cat, words] of map) if (words.some((w) => t.includes(w))) return cat;
-  return 'general';
+  const word = t.replace(/[^a-z\s]/g, ' ').trim().split(/\s+/).filter((w) => w.length > 2)[0];
+  return word ? titleCase(word) : 'Other';
+}
+
+function cleanCategory(c) {
+  const v = titleCase(clean(c, 24).replace(/[^\p{L}\s&-]/gu, '').trim());
+  return v || 'Other';
 }
 
 function getCookie(request, name) {
@@ -110,6 +121,10 @@ function publicAd(a) {
   return {
     id: a.id,
     ad_type: a.ad_type === 'buy' ? 'buy' : 'sale',
+    region: a.region || 'dubai',
+    details: a.details || '',
+    seller: a.seller || '',
+    company: a.company || '',
     product: a.product,
     specification: a.specification,
     origin: a.origin,
@@ -134,9 +149,10 @@ async function aiTidy(env, fields, photo) {
   const prompt = `You prepare commodity trade ads for a notice board in Jebel Ali, Dubai.
 Tidy the seller's details below. Fix spelling and capitalisation, format numbers (e.g. "25000 mt" -> "25,000 MT"),
 format prices like "$480 / MT" (keep the seller's currency and unit), keep each value short (max 40 characters). Never invent or change facts, prices or numbers. Keep empty values empty.
-Pick "category" from: ${CATEGORIES.join(', ')} (use "general" if none fits).
+Set "category" to a short general product family name of 1-2 words in English Title Case, e.g. "Rice", "Sugar", "Cooking Oil", "Copper", "Fertilizer", "Cement" (not the grade or brand).
+"details" is free text from the seller: fix spelling only, keep it under 500 characters, keep line breaks.
 ${photo ? 'A product photo is attached. Set "photo_ok" to true only if it plausibly shows the product and has nothing offensive or unrelated (no people-focused, explicit, or text-only screenshots); otherwise false with a short "reason".' : 'There is no photo: set "photo_ok" to null.'}
-Reply with JSON only, no other text, with keys: product, specification, origin, quantity, price, location, payment, category, photo_ok, reason.
+Reply with JSON only, no other text, with keys: product, specification, origin, quantity, price, location, payment, details, category, photo_ok, reason.
 
 Seller details:
 ${JSON.stringify(fields)}`;
@@ -151,7 +167,7 @@ ${JSON.stringify(fields)}`;
         'x-api-key': env.ANTHROPIC_API_KEY,
         'anthropic-version': '2023-06-01',
       },
-      body: JSON.stringify({ model: env.AI_MODEL || 'claude-haiku-5-5', max_tokens: 400, messages: [{ role: 'user', content }] }),
+      body: JSON.stringify({ model: env.AI_MODEL || 'claude-haiku-5-5', max_tokens: 700, messages: [{ role: 'user', content }] }),
     });
     if (!res.ok) return fallback;
     const data = await res.json();
@@ -169,7 +185,8 @@ ${JSON.stringify(fields)}`;
       price: pick('price'),
       location: pick('location'),
       payment: pick('payment'),
-      category: CATEGORIES.includes(out.category) ? out.category : fallback.category,
+      details: fields.details ? (String(out.details || '').trim().slice(0, 500) || fields.details) : '',
+      category: out.category ? cleanCategory(out.category) : fallback.category,
       photo_ok: photo ? out.photo_ok !== false : null,
       reason: clean(out.reason, 120),
     };
@@ -191,7 +208,8 @@ export async function onRequest(context) {
         plans: PLANS,
         ad_days: AD_DAYS,
         plan_days: PLAN_DAYS,
-        categories: CATEGORIES,
+        regions: REGIONS,
+        free_ads: FREE_ADS,
         pay_links: { basic: env.PAYONEER_LINK_BASIC || '', pro: env.PAYONEER_LINK_PRO || '' },
       });
     }
@@ -200,25 +218,43 @@ export async function onRequest(context) {
       const url = new URL(request.url);
       const page = Math.max(0, parseInt(url.searchParams.get('page') || '0', 10) || 0);
       const q = clean(url.searchParams.get('q'), 40).toLowerCase();
-      const cat = clean(url.searchParams.get('cat'), 20);
+      const cat = clean(url.searchParams.get('cat'), 24);
+      const region = clean(url.searchParams.get('region'), 20);
       const recent = url.searchParams.get('recent') === '1';
       const type = url.searchParams.get('type');
       const now = Date.now();
-      let sql = "SELECT * FROM ads WHERE status = 'approved' AND expires_at > ?";
+      let sql = "SELECT a.*, u.name AS seller, u.company FROM ads a JOIN users u ON u.id = a.user_id WHERE a.status = 'approved' AND a.expires_at > ?";
       const args = [now];
-      if (cat && CATEGORIES.includes(cat)) { sql += ' AND category = ?'; args.push(cat); }
-      if (recent) { sql += ' AND approved_at > ?'; args.push(now - DAY); }
-      if (type === 'buy' || type === 'sale') { sql += ' AND ad_type = ?'; args.push(type); }
+      if (cat) { sql += ' AND LOWER(a.category) = ?'; args.push(cat.toLowerCase()); }
+      if (region && REGION_KEYS.includes(region)) { sql += ' AND a.region = ?'; args.push(region); }
+      if (recent) { sql += ' AND a.approved_at > ?'; args.push(now - DAY); }
+      if (type === 'buy' || type === 'sale') { sql += ' AND a.ad_type = ?'; args.push(type); }
       if (q) {
-        sql += ' AND (LOWER(product) LIKE ? OR LOWER(specification) LIKE ? OR LOWER(origin) LIKE ? OR LOWER(location) LIKE ?)';
+        sql += ' AND (LOWER(a.product) LIKE ? OR LOWER(a.specification) LIKE ? OR LOWER(a.origin) LIKE ? OR LOWER(a.location) LIKE ? OR LOWER(a.category) LIKE ?)';
         const like = `%${q}%`;
-        args.push(like, like, like, like);
+        args.push(like, like, like, like, like);
       }
-      sql += ' ORDER BY approved_at DESC LIMIT ? OFFSET ?';
+      sql += ' ORDER BY a.approved_at DESC LIMIT ? OFFSET ?';
       args.push(PAGE_SIZE + 1, page * PAGE_SIZE);
       const { results } = await env.DB.prepare(sql).bind(...args).all();
       const more = results.length > PAGE_SIZE;
       return json({ ads: results.slice(0, PAGE_SIZE).map(publicAd), more });
+    }
+
+    if (method === 'GET' && parts[0] === 'ads' && parts[1]) {
+      const id = parseInt(parts[1], 10);
+      const a = await env.DB.prepare(
+        "SELECT a.*, u.name AS seller, u.company FROM ads a JOIN users u ON u.id = a.user_id WHERE a.id = ? AND a.status = 'approved' AND a.expires_at > ?"
+      ).bind(id, Date.now()).first();
+      if (!a) return fail('This ad is no longer on the board.', 404);
+      return json({ ad: publicAd(a) });
+    }
+
+    if (method === 'GET' && path === '/categories') {
+      const { results } = await env.DB.prepare(
+        "SELECT category AS name, COUNT(*) AS n FROM ads WHERE status = 'approved' AND expires_at > ? GROUP BY LOWER(category) ORDER BY category"
+      ).bind(Date.now()).all();
+      return json({ categories: results });
     }
 
     if (method === 'GET' && parts[0] === 'photo' && parts[1]) {
@@ -252,7 +288,7 @@ export async function onRequest(context) {
       const used = await env.DB.prepare('SELECT phone FROM free_used WHERE phone = ?').bind(phone).first();
       if (!used) {
         await env.DB.batch([
-          env.DB.prepare("INSERT INTO credits (user_id, plan, ads_total, price_usd, status, created_at, activated_at, expires_at) VALUES (?, 'free', 1, 0, 'active', ?, ?, NULL)").bind(userId, now, now),
+          env.DB.prepare("INSERT INTO credits (user_id, plan, ads_total, price_usd, status, created_at, activated_at, expires_at) VALUES (?, 'free', ?, 0, 'active', ?, ?, NULL)").bind(userId, FREE_ADS, now, now),
           env.DB.prepare('INSERT INTO free_used (phone, used_at) VALUES (?, ?)').bind(phone, now),
         ]);
       }
@@ -318,7 +354,10 @@ export async function onRequest(context) {
         price: clean(form.get('price'), 40),
         location: clean(form.get('location'), 60),
         payment: clean(form.get('payment'), 40),
+        details: String(form.get('details') || '').replace(/\r/g, '').trim().slice(0, 500),
       };
+      const region = String(form.get('region') || '');
+      if (!REGION_KEYS.includes(region)) return fail('Please choose a Region.');
       if (!fields.product || !fields.quantity || !fields.price || !fields.location || !fields.payment) {
         return fail('Please fill in Product name, Available quantity, Price, Location and Payment term.');
       }
@@ -352,8 +391,8 @@ export async function onRequest(context) {
       if (!upd.meta.changes) return fail('You have no ads left. Please choose a plan.', 402);
 
       const r = await env.DB.prepare(
-        "INSERT INTO ads (user_id, credit_id, ad_type, product, specification, origin, quantity, price, location, payment, whatsapp, category, photo_id, ai_note, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)"
-      ).bind(user.id, credit.id, adType, ai.product, ai.specification, ai.origin, ai.quantity, ai.price, ai.location, ai.payment, user.phone, ai.category, photoId, note, now).run();
+        "INSERT INTO ads (user_id, credit_id, ad_type, region, product, specification, origin, quantity, price, location, payment, details, whatsapp, category, photo_id, ai_note, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)"
+      ).bind(user.id, credit.id, adType, region, ai.product, ai.specification, ai.origin, ai.quantity, ai.price, ai.location, ai.payment, ai.details, user.phone, ai.category, photoId, note, now).run();
       return json({ ok: true, id: r.meta.last_row_id, note });
     }
 
@@ -400,8 +439,9 @@ export async function onRequest(context) {
         const ad = await env.DB.prepare("SELECT * FROM ads WHERE id = ? AND status = 'pending'").bind(id).first();
         if (!ad) return fail('Ad not found or already handled.', 404);
         if (b.action === 'approve') {
-          await env.DB.prepare("UPDATE ads SET status = 'approved', approved_at = ?, expires_at = ? WHERE id = ?")
-            .bind(now, now + AD_DAYS * DAY, id).run();
+          const category = b.category ? cleanCategory(b.category) : ad.category;
+          await env.DB.prepare("UPDATE ads SET status = 'approved', approved_at = ?, expires_at = ?, category = ? WHERE id = ?")
+            .bind(now, now + AD_DAYS * DAY, category, id).run();
         } else if (b.action === 'reject') {
           // Give the ad back to the seller's balance
           await env.DB.batch([
