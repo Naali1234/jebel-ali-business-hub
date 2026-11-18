@@ -120,6 +120,7 @@ async function adsLeft(env, userId) {
 function publicAd(a) {
   return {
     id: a.id,
+    user_id: a.user_id,
     ad_type: a.ad_type === 'buy' ? 'buy' : 'sale',
     region: a.ad_type === 'buy' ? '' : (a.region || ''),
     details: a.details || '',
@@ -403,6 +404,88 @@ export async function onRequest(context) {
         "INSERT INTO ads (user_id, credit_id, ad_type, region, product, specification, origin, quantity, price, location, payment, details, whatsapp, category, photo_id, ai_note, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)"
       ).bind(user.id, credit.id, adType, region, ai.product, ai.specification, ai.origin, ai.quantity, ai.price, ai.location, ai.payment, ai.details, user.phone, ai.category, photoId, note, now).run();
       return json({ ok: true, id: r.meta.last_row_id, note });
+    }
+
+    // ----- messages -----
+    const adminId = async () => {
+      if (!env.ADMIN_PHONE) return null;
+      const r = await env.DB.prepare('SELECT id FROM users WHERE phone = ?').bind(normPhone(env.ADMIN_PHONE)).first();
+      return r ? r.id : null;
+    };
+
+    if (method === 'GET' && path === '/unread') {
+      const r = await env.DB.prepare(
+        'SELECT COUNT(*) AS n FROM messages m JOIN threads t ON t.id = m.thread_id WHERE (t.user_a = ? OR t.user_b = ?) AND m.sender_id != ? AND m.read_at IS NULL'
+      ).bind(user.id, user.id, user.id).first();
+      return json({ unread: r ? r.n : 0 });
+    }
+
+    if (method === 'GET' && path === '/threads') {
+      const { results } = await env.DB.prepare(
+        `SELECT t.*, u.name AS other_name, u.company AS other_company,
+           (SELECT body FROM messages WHERE thread_id = t.id ORDER BY id DESC LIMIT 1) AS last_body,
+           (SELECT COUNT(*) FROM messages WHERE thread_id = t.id AND sender_id != ? AND read_at IS NULL) AS unread
+         FROM threads t JOIN users u ON u.id = CASE WHEN t.user_a = ? THEN t.user_b ELSE t.user_a END
+         WHERE t.user_a = ? OR t.user_b = ? ORDER BY t.updated_at DESC LIMIT 100`
+      ).bind(user.id, user.id, user.id, user.id).all();
+      const aid = await adminId();
+      return json({ threads: results.map((t) => ({ ...t, with_admin: t.ad_id === null && (t.user_a === aid || t.user_b === aid) })) });
+    }
+
+    if (method === 'POST' && path === '/threads') {
+      const b = await request.json();
+      const now = Date.now();
+      let other, adId = null, title = 'Jebel Ali Business Hub support';
+      if (b.admin) {
+        other = await adminId();
+        if (!other) return fail('The admin account is not set up yet.');
+        if (other === user.id) return fail('You are the admin.');
+      } else {
+        adId = parseInt(b.ad_id, 10);
+        const ad = await env.DB.prepare('SELECT id, user_id, product, ad_type FROM ads WHERE id = ?').bind(adId).first();
+        if (!ad) return fail('Ad not found.', 404);
+        if (ad.user_id === user.id) return fail('This is your own ad.');
+        other = ad.user_id;
+        title = (ad.ad_type === 'buy' ? 'Buy request: ' : 'Offer: ') + ad.product;
+      }
+      const existing = adId === null
+        ? await env.DB.prepare('SELECT id FROM threads WHERE ad_id IS NULL AND ((user_a = ? AND user_b = ?) OR (user_a = ? AND user_b = ?))').bind(user.id, other, other, user.id).first()
+        : await env.DB.prepare('SELECT id FROM threads WHERE ad_id = ? AND user_a = ? AND user_b = ?').bind(adId, user.id, other).first();
+      if (existing) return json({ id: existing.id });
+      const r = await env.DB.prepare('INSERT INTO threads (ad_id, ad_title, user_a, user_b, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind(adId, title, user.id, other, now, now).run();
+      return json({ id: r.meta.last_row_id });
+    }
+
+    if (parts[0] === 'threads' && parts[1]) {
+      const id = parseInt(parts[1], 10);
+      const t = await env.DB.prepare('SELECT * FROM threads WHERE id = ? AND (user_a = ? OR user_b = ?)').bind(id, user.id, user.id).first();
+      if (!t) return fail('Conversation not found.', 404);
+      const otherId = t.user_a === user.id ? t.user_b : t.user_a;
+      if (method === 'GET' && !parts[2]) {
+        const after = parseInt(new URL(request.url).searchParams.get('after') || '0', 10) || 0;
+        const { results } = await env.DB.prepare('SELECT id, sender_id, body, created_at FROM messages WHERE thread_id = ? AND id > ? ORDER BY id ASC LIMIT 300').bind(id, after).all();
+        await env.DB.prepare('UPDATE messages SET read_at = ? WHERE thread_id = ? AND sender_id != ? AND read_at IS NULL').bind(Date.now(), id, user.id).run();
+        const other = await env.DB.prepare('SELECT name, company, phone FROM users WHERE id = ?').bind(otherId).first();
+        const aid = await adminId();
+        return json({
+          thread: { id: t.id, ad_id: t.ad_id, ad_title: t.ad_title, with_admin: t.ad_id === null && otherId === aid },
+          other: { name: other ? other.name : '', company: other ? other.company : '' },
+          me: user.id,
+          messages: results,
+        });
+      }
+      if (method === 'POST' && parts[2] === 'messages') {
+        const b = await request.json();
+        const body = String(b.body || '').replace(/\r/g, '').trim().slice(0, 1000);
+        if (!body) return fail('Please type a message.');
+        const now = Date.now();
+        await env.DB.batch([
+          env.DB.prepare('INSERT INTO messages (thread_id, sender_id, body, created_at) VALUES (?, ?, ?, ?)').bind(id, user.id, body, now),
+          env.DB.prepare('UPDATE threads SET updated_at = ? WHERE id = ?').bind(now, id),
+        ]);
+        return json({ ok: true });
+      }
     }
 
     // ----- admin -----
