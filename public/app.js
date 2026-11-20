@@ -1,7 +1,7 @@
 // Jebel Ali Business Hub - front end
 (function () {
   'use strict';
- 
+
   const $ = (s, el = document) => el.querySelector(s);
   const view = $('#view');
   const AED = 3.6725; // 1 USD = 3.6725 AED (fixed rate)
@@ -15,7 +15,7 @@
     payment: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path fill-rule="evenodd" d="M4 5h14a2 2 0 0 1 2 2v1h-5a4 4 0 0 0 0 8h5v1a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm11 5h7v4h-7a2 2 0 0 1 0-4Zm0 1.2a.8.8 0 1 0 0 1.6.8.8 0 0 0 0-1.6Z"/></svg>',
     date: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   };
- 
+
   let config = { plans: {}, regions: [], pay_links: {}, ad_days: 3, plan_days: 90, free_ads: 5 };
   // ---------- language (English / Arabic / Chinese) ----------
   const I18N = window.JABH_I18N || { en: {} };
@@ -48,7 +48,7 @@
   let unread = 0;
   let installPrompt = null;
   const board = { filter: 'all', cat: '', region: '', q: '', page: 0, ads: [], more: false };
- 
+
   // ---------- utils ----------
   function esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -61,11 +61,27 @@
     return data;
   }
   const postJSON = (path, body) => api(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  // country calling codes (longest match wins); everything else falls back to a 1-3 digit guess
+  const CC = ['1', '7', '20', '27', '30', '31', '32', '33', '34', '36', '39', '40', '41', '43', '44', '45', '46', '47', '48', '49', '51', '52', '54', '55', '56', '57', '60', '61', '62', '63', '64', '65', '66', '81', '82', '84', '86', '90', '91', '92', '93', '94', '95', '98',
+    '211', '212', '213', '216', '218', '220', '221', '223', '225', '227', '228', '229', '230', '233', '234', '237', '243', '244', '249', '250', '251', '252', '254', '255', '256', '260', '263', '351', '352', '353', '354', '356', '357', '358', '359', '370', '371', '372', '380', '381', '385', '386', '420', '421',
+    '852', '853', '855', '856', '880', '886', '960', '961', '962', '963', '964', '965', '966', '967', '968', '970', '971', '972', '973', '974', '975', '976', '977', '992', '993', '994', '995', '996', '998'];
+  const GROUP = { 971: [2, 3, 4], 974: [4, 4], 973: [4, 4], 965: [4, 4], 968: [4, 4], 966: [2, 3, 4], 86: [3, 4, 4], 91: [5, 5], 92: [3, 7], 1: [3, 3, 4], 44: [4, 6], 7: [3, 3, 2, 2], 65: [4, 4], 60: [2, 4, 4], 94: [2, 3, 4], 880: [4, 6], 20: [2, 4, 4], 90: [3, 3, 4] };
   function fmtPhone(p) {
     const d = String(p || '').replace(/\D/g, '');
-    if (d.startsWith('971') && d.length === 12) return `+971 ${d.slice(3, 5)} ${d.slice(5, 8)} ${d.slice(8)}`;
-    if (d.startsWith('974') && d.length === 11) return `+974 ${d.slice(3, 7)} ${d.slice(7)}`;
-    return '+' + d;
+    if (!d) return '';
+    let cc = '';
+    for (const c of CC) if (d.startsWith(c) && c.length > cc.length && d.length - c.length >= 6) cc = c;
+    if (!cc) cc = d.slice(0, d.length > 11 ? 3 : d.length > 10 ? 2 : 1);
+    const rest = d.slice(cc.length);
+    let g = GROUP[cc];
+    if (!g || g.reduce((x, y) => x + y, 0) !== rest.length) {
+      const n = rest.length;
+      g = n <= 7 ? [3, n - 3] : n === 8 ? [4, 4] : n === 9 ? [3, 3, 3] : n === 10 ? [3, 3, 4] : n === 11 ? [3, 4, 4] : [4, 4, n - 8];
+    }
+    const parts = []; let i = 0;
+    for (const k of g) { if (k > 0) { parts.push(rest.slice(i, i + k)); i += k; } }
+    if (i < rest.length) parts.push(rest.slice(i));
+    return '+' + cc + ' ' + parts.filter(Boolean).join(' ');
   }
   function fmtDate(ms, short) {
     if (!ms) return '—';
@@ -112,7 +128,7 @@
     const text = encodeURIComponent(t(a.ad_type === 'buy' ? 'wa_buy' : 'wa_offer', { p: L(a, 'product') }));
     return `https://wa.me/${wa}?text=${text}`;
   }
- 
+
   // ---------- sticky note ----------
   function noteHTML(a, i) {
     const n = (a.id || i || 0) % 6;
@@ -135,7 +151,7 @@
       </article>
     </div>`;
   }
- 
+
   // ---------- detail window ----------
   function closeModal() {
     const m = $('#modal');
@@ -173,6 +189,7 @@
             <a class="btn btn-navy" href="tel:${esc(String(a.whatsapp).replace(/[^\d+]/g, ''))}">${t('call')}</a>
             <button class="btn btn-line" id="shareBtn">${t('share')}</button>
             ${me && me.user.id === a.user_id ? '' : `<button class="btn btn-gold" id="msgBtn">${isBuy ? t('msg_buyer') : t('msg_seller')}</button>`}
+            ${me && me.user.is_admin && a.id ? `<button class="btn btn-navy" id="extBtn">Extend +3 days</button>` : ''}
             ${me && (me.user.id === a.user_id || me.user.is_admin) ? `<button class="btn btn-red" id="delBtn">${t('delete_ad')}</button>` : ''}
           </div>
           <div id="shareMsg"></div>
@@ -202,6 +219,14 @@
         m.querySelectorAll('.thumb').forEach((x) => x.classList.toggle('on', x === b));
       };
     });
+    const eb = $('#extBtn');
+    if (eb) eb.onclick = async () => {
+      try {
+        const r = await postJSON('/admin/ads/' + a.id + '/extend', { days: 3 });
+        a.expires_at = r.expires_at;
+        msg($('#shareMsg'), 'Extended. New closing date: ' + fmtDate(r.expires_at), true);
+      } catch (e) { msg($('#shareMsg'), e.message); }
+    };
     const db = $('#delBtn');
     if (db) db.onclick = async () => {
       if (!confirm(t('delete_confirm'))) return;
@@ -217,7 +242,7 @@
     return r;
   }
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').hidden) closeModal(); });
- 
+
   // ---------- board ----------
   function setNav() {
     document.querySelectorAll('.nav-btn[data-f]').forEach((b) => b.classList.toggle('on', b.dataset.f === board.filter));
@@ -260,18 +285,20 @@
     view.innerHTML = `<div class="board">${board.ads.map(noteHTML).join('')}</div>` +
       (board.more ? `<button class="more" id="moreBtn">${t('show_more')}</button>` : '');
     wireNotes();
+    if (reset) window.scrollTo(0, 0);
     const mb = $('#moreBtn');
     if (mb) mb.onclick = () => { board.page += 1; loadBoard(false); };
   }
   function countVisit() {
+    try { if (me && me.user.is_admin) localStorage.setItem('jabh_admin', '1'); if (localStorage.getItem('jabh_admin')) return; } catch (e) { /* ignore */ }
     try { if (sessionStorage.getItem('jabh_v')) return; sessionStorage.setItem('jabh_v', '1'); } catch (e) { /* ignore */ }
     fetch('/api/visit', { method: 'POST' }).catch(() => {});
   }
- 
+
   function goBoard() {
     if (location.hash !== '#/' && location.hash !== '') location.hash = '#/'; else loadBoard(true);
   }
- 
+
   async function loadStats() {
     try {
       const d = await api('/stats');
@@ -280,7 +307,7 @@
       $('#stNew').textContent = d.new_today;
     } catch (e) { /* keep dashes */ }
   }
- 
+
   async function loadCategories() {
     try { categories = (await api('/categories')).categories || []; } catch (e) { categories = []; }
     const menu = $('#catMenu');
@@ -288,7 +315,7 @@
       (categories.length ? categories.map((c) => `<button data-c="${esc(c.name)}">${esc(catName(c.name, c.i18n))} <span class="cnt">(${c.n})</span></button>`).join('')
         : `<div class="dd-empty">${t('no_categories')}</div>`);
   }
- 
+
   function wireDropdown(btnId, menuId, onPick) {
     const btn = $('#' + btnId);
     const menu = $('#' + menuId);
@@ -306,7 +333,7 @@
       onPick(b.dataset.c ?? b.dataset.r ?? '');
     };
   }
- 
+
   function renderRegionMenu() {
     $('#regMenu').innerHTML = `<button data-r="">${t('all_regions')}</button>` +
       (config.regions || []).map(([k]) => `<button data-r="${k}">${esc(regionName(k))}</button>`).join('');
@@ -329,7 +356,7 @@
       timer = setTimeout(() => { board.q = e.target.value.trim(); goBoard(); }, 350);
     });
   }
- 
+
   // ---------- login / signup ----------
   function viewLogin(next) {
     view.innerHTML = `<section class="panel">
@@ -350,7 +377,7 @@
       } catch (err) { msg($('#m'), err.message); }
     };
   }
- 
+
   function viewSignup(next) {
     view.innerHTML = `<section class="panel">
       <h2>${t('signup_title')}</h2><p class="sub">${t('signup_sub', { n: config.free_ads })}</p>
@@ -372,7 +399,7 @@
       } catch (err) { msg($('#m'), err.message); }
     };
   }
- 
+
   // ---------- post an ad ----------
   async function resizeImage(file) {
     const bmp = await createImageBitmap(file);
@@ -383,7 +410,7 @@
     c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
     return new Promise((res) => c.toBlob(res, 'image/jpeg', 0.82));
   }
- 
+
   function viewPost() {
     if (!me) { location.hash = '#/login?next=post'; return; }
     const left = me.balance.left;
@@ -479,7 +506,7 @@
       }
     };
   }
- 
+
   // ---------- account ----------
   function statusBadge(s, exp) {
     const st = s === 'approved' && exp && exp < Date.now() ? 'expired' : s;
@@ -547,7 +574,7 @@
       };
     });
   }
- 
+
   // ---------- messages ----------
   let chatTimer = null;
   function timeLabel(ms) {
@@ -629,7 +656,7 @@
     try { unread = (await api('/unread')).unread || 0; } catch (e) { /* ignore */ }
     renderAcctBox();
   }
- 
+
   // ---------- admin ----------
   async function viewAdmin() {
     if (!me || !me.user.is_admin) { location.hash = '#/login?next=admin'; return; }
@@ -659,6 +686,11 @@
         <td>${esc(c.plan)} (${c.ads_total} ads)</td><td>$${c.price_usd}<br><span class="small">AED ${aed(c.price_usd)}</span></td><td>${esc(c.payment_ref)}</td><td>${fmtDate(c.created_at)}</td>
         <td><div class="row"><button class="btn btn-green" data-c="${c.id}" data-a="activate">Activate</button><button class="btn btn-red" data-c="${c.id}" data-a="reject">Reject</button></div></td></tr>`).join('') || '<tr><td colspan="6">Nothing to check.</td></tr>'}
       </tbody></table></div>
+      <h3>Ads on the board</h3>
+      <div class="tbl"><table class="list"><thead><tr><th>Product</th><th>Seller</th><th>Posted</th><th>Closes</th><th></th></tr></thead><tbody>
+      ${(d.live_ads || []).map((a) => `<tr><td><a href="#/ad/${a.id}">${esc(a.product)}</a>${a.expires_at < Date.now() ? ' <span class="badge b-expired">expired</span>' : ''}</td><td>${esc(a.seller)}<br><span class="small">${esc(fmtPhone(a.whatsapp))}</span></td><td>${fmtDate(a.approved_at)}</td><td>${fmtDate(a.expires_at)}</td>
+        <td><div class="row"><button class="btn btn-navy btn-sm" data-ext="${a.id}">Extend +3 days</button><button class="btn btn-red btn-sm" data-delad="${a.id}">Delete</button></div></td></tr>`).join('') || '<tr><td colspan="5">No ads on the board.</td></tr>'}
+      </tbody></table></div>
       <h3>Ads waiting approval</h3>
       ${d.pending_ads.map((a) => `<div class="pending-card">${noteHTML({ ...a, approved_at: null, id: 0 })}<div>
           <p><b>Seller:</b> ${esc(a.seller)}${a.company ? ' · ' + esc(a.company) : ''}</p>
@@ -671,6 +703,20 @@
           <div class="row"><button class="btn btn-green" data-ad="${a.id}" data-a="approve">Approve</button><button class="btn btn-red" data-ad="${a.id}" data-a="reject">Reject (ad returned to seller)</button></div>
         </div></div>`).join('') || '<p class="small">No ads waiting.</p>'}
     </section>`;
+    view.querySelectorAll('[data-ext]').forEach((b) => {
+      b.onclick = async () => {
+        b.disabled = true;
+        try { await postJSON('/admin/ads/' + b.dataset.ext + '/extend', { days: 3 }); await viewAdmin(); msg($('#m'), 'Ad extended by 3 days.', true); }
+        catch (err) { msg($('#m'), err.message); b.disabled = false; }
+      };
+    });
+    view.querySelectorAll('[data-delad]').forEach((b) => {
+      b.onclick = async () => {
+        if (!confirm(t('delete_confirm'))) return;
+        try { await postJSON('/ads/' + b.dataset.delad + '/delete', {}); await Promise.all([loadCategories(), loadStats()]); await viewAdmin(); msg($('#m'), 'Ad deleted.', true); }
+        catch (err) { msg($('#m'), err.message); }
+      };
+    });
     view.querySelectorAll('button[data-a]').forEach((b) => {
       b.onclick = async () => {
         b.disabled = true;
@@ -685,7 +731,7 @@
       };
     });
   }
- 
+
   // ---------- header Log in / Log out ----------
   async function refreshMe() {
     try { const d = await api('/me'); me = d.user ? d : null; } catch (e) { me = null; }
@@ -746,7 +792,7 @@
     m.hidden = false;
     m.onclick = (e) => { if (e.target.closest('[data-close]')) closeModal(); };
   }
- 
+
   function applyStaticText() {
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;
     document.querySelectorAll('[data-i18n]').forEach((el) => { el.innerHTML = t(el.dataset.i18n); });
@@ -765,14 +811,14 @@
     if (!$('#modal').hidden) closeModal();
     route();
   }
- 
+
   async function logout() {
     try { await postJSON('/logout', {}); } catch (e) { /* ignore */ }
     me = null;
     renderAcctBox();
     goBoard();
   }
- 
+
   // ---------- router ----------
   async function route() {
     const h = location.hash.replace(/^#\/?/, '');
@@ -794,7 +840,8 @@
     if (page.startsWith('messages/')) return viewChat(page.slice(9));
     return loadBoard(true);
   }
- 
+
+  try { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; } catch (e) { /* ignore */ }
   async function start() {
     applyStaticText();
     try { config = { ...config, ...(await api('/config')) }; } catch (e) { /* board still loads */ }
@@ -810,4 +857,3 @@
   if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
   start();
 })();
- 
