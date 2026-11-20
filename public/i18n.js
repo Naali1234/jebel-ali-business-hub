@@ -27,7 +27,7 @@ window.JABH_I18N = {
     no_ads_left: 'You have no ads left.', choose_plan: 'Choose a plan', to_post_more: 'to post more.',
     q_type: 'Ad type', opt_sale: 'For Sale', opt_buy: 'Buy Request', q_product: 'Product name', q_spec: 'Specification', q_origin: 'Origin',
     q_region: 'Region', q_region_hint: 'the market where you want to sell', q_qty_sale: 'Available quantity', q_qty_buy: 'Quantity required',
-    q_price: 'Price', q_loc_sale: 'Location', q_loc_buy: 'Delivery location', q_payment: 'Payment term', q_wa: 'WhatsApp number', q_photo: 'Photo',
+    q_price: 'Price', q_loc_sale: 'Location', q_loc_buy: 'Delivery location', q_payment: 'Payment term', q_wa: 'WhatsApp number', q_photo: 'Photos (up to 3)', pt_choose: 'Price term', pt_exw: 'Ex Works', pt_cod: 'Cash on Delivery', pt_other: 'Other', pt_other_ph: 'Type the term, e.g. CFR', photos_max: 'Only the first 3 photos are used.', f_term: 'Price term',
     q_details: 'More details', q_details_hint: '(optional — packing, delivery time, inspection, certificates…)',
     eg_product: 'e.g. Sugar', eg_spec: 'e.g. ICUMSA 45', eg_origin: 'e.g. Brazil', eg_qty: 'e.g. 50,000 MT', eg_price: 'e.g. $480 / MT',
     eg_loc: 'e.g. Jebel Ali Warehouse', eg_pay: 'e.g. LC / TT', eg_details: 'e.g. 50 kg PP bags, SGS inspection at loading, delivery within 15 days',
@@ -62,7 +62,7 @@ window.JABH_I18N = {
     cats: {},
     errors: {},
   },
-
+ 
   ar: {
     tagline1: 'لوحة إعلانات <br>السلع العالمية', tagline2: 'تجارة • تواصل • نمو',
     st_live: 'عروض متاحة', st_markets: 'أسواق', st_new: 'جديد اليوم',
@@ -89,7 +89,7 @@ window.JABH_I18N = {
     no_ads_left: 'لم يتبقَّ لديك إعلانات.', choose_plan: 'اختر باقة', to_post_more: 'لنشر المزيد.',
     q_type: 'نوع الإعلان', opt_sale: 'للبيع', opt_buy: 'طلب شراء', q_product: 'اسم المنتج', q_spec: 'المواصفات', q_origin: 'بلد المنشأ',
     q_region: 'المنطقة', q_region_hint: 'السوق الذي تريد البيع فيه', q_qty_sale: 'الكمية المتاحة', q_qty_buy: 'الكمية المطلوبة',
-    q_price: 'السعر', q_loc_sale: 'الموقع', q_loc_buy: 'موقع التسليم', q_payment: 'شروط الدفع', q_wa: 'رقم واتساب', q_photo: 'صورة',
+    q_price: 'السعر', q_loc_sale: 'الموقع', q_loc_buy: 'موقع التسليم', q_payment: 'شروط الدفع', q_wa: 'رقم واتساب', q_photo: 'صور (حتى 3)', pt_choose: 'شروط السعر', pt_exw: 'تسليم من المصنع', pt_cod: 'الدفع عند الاستلام', pt_other: 'أخرى', pt_other_ph: 'اكتب الشرط، مثل CFR', photos_max: 'تُستخدم أول 3 صور فقط.', f_term: 'شروط السعر',
     q_details: 'تفاصيل إضافية', q_details_hint: '(اختياري — التعبئة، مدة التسليم، الفحص، الشهادات…)',
     eg_product: 'مثال: سكر', eg_spec: 'مثال: ICUMSA 45', eg_origin: 'مثال: البرازيل', eg_qty: 'مثال: 50,000 MT', eg_price: 'مثال: $480 / MT',
     eg_loc: 'مثال: مستودع جبل علي', eg_pay: 'مثال: LC / TT', eg_details: 'مثال: أكياس PP وزن 50 كغ، فحص SGS عند التحميل، التسليم خلال 15 يوماً',
@@ -143,7 +143,7 @@ window.JABH_I18N = {
       'Something went wrong. Please try again.': 'حدث خطأ ما. يرجى المحاولة مرة أخرى.',
     },
   },
-
+ 
   zh: {
     tagline1: '全球大宗商品 <br>信息公告板', tagline2: '贸易 • 连接 • 成长',
     st_live: '在线报价', st_markets: '市场', st_new: '今日新增',
@@ -170,7 +170,7 @@ window.JABH_I18N = {
     no_ads_left: '您的广告条数已用完。', choose_plan: '选择套餐', to_post_more: '以继续发布。',
     q_type: '广告类型', opt_sale: '出售', opt_buy: '求购', q_product: '产品名称', q_spec: '规格', q_origin: '产地',
     q_region: '地区', q_region_hint: '您希望销售的市场', q_qty_sale: '可供数量', q_qty_buy: '需求数量',
-    q_price: '价格', q_loc_sale: '地点', q_loc_buy: '交货地点', q_payment: '付款条件', q_wa: 'WhatsApp 号码', q_photo: '照片',
+    q_price: '价格', q_loc_sale: '地点', q_loc_buy: '交货地点', q_payment: '付款条件', q_wa: 'WhatsApp 号码', q_photo: '照片（最多 3 张）', pt_choose: '价格条款', pt_exw: '工厂交货', pt_cod: '货到付款', pt_other: '其他', pt_other_ph: '请输入条款，例如 CFR', photos_max: '只使用前 3 张照片。', f_term: '价格条款',
     q_details: '更多详情', q_details_hint: '（可选——包装、交货时间、检验、证书…）',
     eg_product: '例如：白糖', eg_spec: '例如：ICUMSA 45', eg_origin: '例如：巴西', eg_qty: '例如：50,000 MT', eg_price: '例如：$480 / MT',
     eg_loc: '例如：杰贝阿里仓库', eg_pay: '例如：LC / TT', eg_details: '例如：50 公斤 PP 袋装，装货时 SGS 检验，15 天内交货',
@@ -225,3 +225,4 @@ window.JABH_I18N = {
     },
   },
 };
+ 
