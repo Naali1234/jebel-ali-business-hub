@@ -16,7 +16,7 @@
     date: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   };
 
-  let config = { plans: {}, regions: [], pay_links: {}, ad_days: 3, plan_days: 90, free_ads: 3 };
+  let config = { plans: {}, regions: [], pay_links: {}, ad_days: 3, plan_days: 90, free_ads: 5 };
   // ---------- language (English / Arabic / Chinese) ----------
   const I18N = window.JABH_I18N || { en: {} };
   const LANGS = ['en', 'ar', 'zh'];
@@ -85,6 +85,12 @@
   function factList(a, onNote) {
     const isBuy = a.ad_type === 'buy';
     const f = [];
+    if (onNote) {
+      if (a.price) f.push(['price', t('f_price'), a.price]);
+      f.push(['quantity', t('f_quantity'), a.quantity]);
+      f.push(['location', isBuy ? t('f_delivery') : t('f_location'), L(a, 'location')]);
+      return f;
+    }
     if (a.origin) f.push(['origin', t('f_origin'), L(a, 'origin')]);
     if (a.region && !isBuy && !onNote) f.push(['region', t('f_market'), regionName(a.region)]);
     f.push(['quantity', t('f_quantity'), a.quantity]);
@@ -107,19 +113,17 @@
     return `<div class="note-wrap${a.photo ? '' : ' no-photo'}" data-id="${a.id || ''}" ${a.id ? 'role="button" tabindex="0" aria-label="' + esc(t('open_details') + ': ' + L(a, 'product')) + '"' : ''}>
       <span class="pin p${(n + 1) % 6}" aria-hidden="true"></span>
       <article class="note c${n}${a.photo ? '' : ' no-photo'}">
+        ${a.photo ? `<img class="note-photo" src="${esc(a.photo)}" alt="${esc(L(a, 'product'))}" loading="lazy">` : ''}
         <div class="note-left">
-          <span class="tag ${isBuy ? 'buy' : 'sale'}">${isBuy ? t('tag_buy') : t('tag_sale')}</span>
+          <div class="note-top"><span class="tag ${isBuy ? 'buy' : 'sale'}">${isBuy ? t('tag_buy') : t('tag_sale')}</span>${a.approved_at ? `<span class="posted">${ICONS.date}${fmtDate(a.approved_at)}</span>` : ''}</div>
           <h3>${esc(L(a, 'product'))}</h3>
           ${a.specification ? `<div class="spec">${esc(L(a, 'specification'))}</div>` : ''}
           <div class="facts">${facts.map(([ic, k, v]) => `${ICONS[ic]}<span class="k">${k}</span><span class="v">${esc(v)}</span>`).join('')}</div>
         </div>
-        ${a.photo ? `<img class="note-photo" src="${esc(a.photo)}" alt="${esc(L(a, 'product'))}" loading="lazy">` : ''}
         <div class="note-foot">
           <a class="wa" href="${waLink(a)}" target="_blank" rel="noopener">${WA_ICON}${esc(fmtPhone(a.whatsapp))}</a>
-          ${a.approved_at ? `<span class="posted">${ICONS.date}${fmtDate(a.approved_at)}</span>` : ''}
         </div>
       </article>
-      <span class="curl" aria-hidden="true"></span>
     </div>`;
   }
 
@@ -159,6 +163,7 @@
             <a class="btn btn-navy" href="tel:${esc(String(a.whatsapp).replace(/[^\d+]/g, ''))}">${t('call')}</a>
             <button class="btn btn-line" id="shareBtn">${t('share')}</button>
             ${me && me.user.id === a.user_id ? '' : `<button class="btn btn-gold" id="msgBtn">${isBuy ? t('msg_buyer') : t('msg_seller')}</button>`}
+            ${me && (me.user.id === a.user_id || me.user.is_admin) ? `<button class="btn btn-red" id="delBtn">${t('delete_ad')}</button>` : ''}
           </div>
           <div id="shareMsg"></div>
         </div>
@@ -180,7 +185,19 @@
       try { const th = await postJSON('/threads', { ad_id: a.id }); closeModal(); location.hash = '#/messages/' + th.id; }
       catch (e) { msg($('#shareMsg'), e.message); }
     };
+    const db = $('#delBtn');
+    if (db) db.onclick = async () => {
+      if (!confirm(t('delete_confirm'))) return;
+      try { await deleteAd(a.id); closeModal(); goBoard(); loadStats(); loadCategories(); }
+      catch (e) { msg($('#shareMsg'), e.message); }
+    };
     $('.modal-x').focus();
+  }
+  async function deleteAd(id) {
+    const r = await postJSON('/ads/' + id + '/delete', {});
+    board.ads = board.ads.filter((x) => String(x.id) !== String(id));
+    await refreshMe();
+    return r;
   }
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').hidden) closeModal(); });
 
@@ -220,15 +237,41 @@
     }
     if (!board.ads.length) {
       const what = board.filter === 'buy' ? t('empty_buy') : board.filter === 'sale' ? t('empty_sale') : t('empty_all');
-      view.innerHTML = `<p class="empty">${what} ${t('be_first')} <a href="#/post">${t('post_yours')}</a>.</p>`;
+      view.innerHTML = adminBarHTML() + `<p class="empty">${what} ${t('be_first')} <a href="#/post">${t('post_yours')}</a>.</p>`;
+      loadAdminBar();
       return;
     }
-    view.innerHTML = `<div class="board">${board.ads.map(noteHTML).join('')}</div>` +
+    view.innerHTML = adminBarHTML() + `<div class="board">${board.ads.map(noteHTML).join('')}</div>` +
       (board.more ? `<button class="more" id="moreBtn">${t('show_more')}</button>` : '');
     wireNotes();
+    loadAdminBar();
     const mb = $('#moreBtn');
     if (mb) mb.onclick = () => { board.page += 1; loadBoard(false); };
   }
+  // admin only: site visits + accounts, shown above the board
+  let adminStats = null;
+  function adminBarHTML() {
+    if (!me || !me.user.is_admin) return '';
+    const s = adminStats;
+    const n = (x) => (s ? Number(x).toLocaleString('en-US') : '…');
+    return `<div class="admin-bar" id="adminBar">
+      <span class="ab-title">Admin</span>
+      <span class="ab-grp"><b>Site visits</b> Today <strong>${n(s && s.visits.today)}</strong> · This week <strong>${n(s && s.visits.week)}</strong> · Total <strong>${n(s && s.visits.total)}</strong></span>
+      <span class="ab-grp"><b>Accounts</b> Total <strong>${n(s && s.accounts.total)}</strong> · New today <strong>${n(s && s.accounts.today)}</strong></span>
+      <a class="ab-link" href="#/admin">Open Admin page →</a>
+    </div>`;
+  }
+  async function loadAdminBar() {
+    if (!me || !me.user.is_admin) return;
+    try { adminStats = await api('/admin/stats'); } catch (e) { return; }
+    const el = $('#adminBar');
+    if (el) el.outerHTML = adminBarHTML();
+  }
+  function countVisit() {
+    try { if (sessionStorage.getItem('jabh_v')) return; sessionStorage.setItem('jabh_v', '1'); } catch (e) { /* ignore */ }
+    fetch('/api/visit', { method: 'POST' }).catch(() => {});
+  }
+
   function goBoard() {
     if (location.hash !== '#/' && location.hash !== '') location.hash = '#/'; else loadBoard(true);
   }
@@ -471,8 +514,8 @@
         ${me.credits.map((c) => `<tr><td>${t('plan_' + c.plan)}</td><td>${c.ads_total}</td><td>${c.ads_used}</td><td>${statusBadge(c.status)}</td><td>${c.plan === 'free' ? t('no_expiry') : fmtDate(c.expires_at)}</td></tr>`).join('') || `<tr><td colspan="5">${t('no_plans')}</td></tr>`}
       </tbody></table></div>
       <h3>${t('my_ads')}</h3>
-      <div class="tbl"><table class="list"><thead><tr><th>${t('th_type')}</th><th>${t('th_product')}</th><th>${t('th_market')}</th><th>${t('th_qty')}</th><th>${t('th_price')}</th><th>${t('th_status')}</th><th>${t('th_posted')}</th><th>${t('th_leaves')}</th></tr></thead><tbody>
-        ${me.ads.map((a) => `<tr><td>${a.ad_type === 'buy' ? t('type_buy') : t('type_sale')}</td><td>${esc(L(a, 'product'))}</td><td>${esc(regionName(a.region)) || '—'}</td><td>${esc(a.quantity)}</td><td>${esc(a.price)}</td><td>${statusBadge(a.status, a.expires_at)}</td><td>${fmtDate(a.created_at)}</td><td>${fmtDate(a.expires_at)}</td></tr>`).join('') || `<tr><td colspan="8">${t('no_ads_yet')}</td></tr>`}
+      <div class="tbl"><table class="list"><thead><tr><th>${t('th_type')}</th><th>${t('th_product')}</th><th>${t('th_market')}</th><th>${t('th_qty')}</th><th>${t('th_price')}</th><th>${t('th_status')}</th><th>${t('th_posted')}</th><th>${t('th_leaves')}</th><th></th></tr></thead><tbody>
+        ${me.ads.filter((a) => a.status !== 'deleted').map((a) => `<tr><td>${a.ad_type === 'buy' ? t('type_buy') : t('type_sale')}</td><td>${esc(L(a, 'product'))}</td><td>${esc(regionName(a.region)) || '—'}</td><td>${esc(a.quantity)}</td><td>${esc(a.price)}</td><td>${statusBadge(a.status, a.expires_at)}</td><td>${fmtDate(a.created_at)}</td><td>${fmtDate(a.expires_at)}</td><td>${a.status === 'pending' || (a.status === 'approved' && a.expires_at > Date.now()) ? `<button class="btn btn-red btn-sm" data-del="${a.id}">${t('delete_ad')}</button>` : ''}</td></tr>`).join('') || `<tr><td colspan="9">${t('no_ads_yet')}</td></tr>`}
       </tbody></table></div>
     </section>`;
     $('#out').onclick = logout;
@@ -480,6 +523,13 @@
     if (ca) ca.onclick = async () => {
       try { const th = await postJSON('/threads', { admin: true }); location.hash = '#/messages/' + th.id; } catch (e) { msg($('#m'), e.message); }
     };
+    view.querySelectorAll('[data-del]').forEach((b) => {
+      b.onclick = async () => {
+        if (!confirm(t('delete_confirm'))) return;
+        try { const r = await deleteAd(b.dataset.del); viewAccount(); msg($('#m'), r.refunded ? t('deleted_refund') : t('deleted_ok'), true); loadStats(); loadCategories(); }
+        catch (err) { msg($('#m'), err.message); }
+      };
+    });
     view.querySelectorAll('.payf').forEach((f) => {
       f.onsubmit = async (e) => {
         e.preventDefault();
@@ -738,6 +788,7 @@
     wireNav();
     await Promise.all([refreshMe(), loadCategories(), loadStats()]);
     window.addEventListener('hashchange', route);
+    countVisit();
     route();
     setInterval(() => { if (me) refreshUnread(); }, 60000);
   }

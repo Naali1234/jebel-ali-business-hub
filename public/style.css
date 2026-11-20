@@ -161,7 +161,7 @@ main { flex: 1; padding: 22px 22px 30px 14px; }
   .tag { font-size: 9px; padding: 1px 6px; }
   .note-left h3 { font-size: 14px; margin-top: 4px; }
   .spec { font-size: 10px; }
-  .note-photo { position: static; order: -1; width: 100%; height: 92px; max-height: none; margin: 0 0 6px; border-radius: 5px; }
+  .note-photo { --txt: 170px; position: static; order: -1; width: 100%; height: 92px; max-height: none; margin: 0 0 6px; border-radius: 5px; }
   .facts { grid-template-columns: 10px auto 1fr; column-gap: 3px; font-size: 9.5px; margin-top: 6px; }
   .facts .ico { width: 10px; height: 10px; }
   .note-foot { flex-direction: column; align-items: flex-start; gap: 4px; padding-right: 0; padding-top: 8px; }
@@ -255,18 +255,8 @@ table.list th, table.list td { text-align: left; padding: 10px 8px; border-botto
 /* no photo: smaller note, text full width, date under WhatsApp */
 .note.no-photo .note-left { width: 100%; }
 .note.no-photo { aspect-ratio: auto; min-height: 0; }
-.note-wrap.no-photo { width: min(100%, 300px); justify-self: center; align-self: start; }
-/* 25-26: on laptop/iPad/desktop notes start at the left and a note without a photo is about 2/3 width */
-@media (min-width: 821px) {
-  .board { display: flex; flex-wrap: wrap; align-items: flex-start; --gap: 20px; --cols: 4; gap: 24px var(--gap); }
-  .board > .note-wrap { width: calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols)); }
-  .board > .note-wrap.no-photo { width: calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols) * .66); }
-  .board > :not(.note-wrap) { width: 100%; }
-}
-@media (min-width: 821px) and (max-width: 1599px) { .board { --cols: 3; } }
-@media (min-width: 821px) and (max-width: 1100px) { .board { --cols: 2; } }
-.note.no-photo .note-foot { flex-direction: column; align-items: flex-start; gap: 6px; padding-right: 0; }
-@media (max-width: 820px) { .note-wrap.no-photo { width: 100%; } }
+
+
 @media (min-width: 1600px) { .hdr-photo { width: 46%; } }
 
 /* header: messages + install */
@@ -312,3 +302,70 @@ table.list th, table.list td { text-align: left; padding: 10px 8px; border-botto
   #hdrOut .long { display: none; } #hdrOut .short { display: inline; }
   #hdrInstall { padding: 0 6px; }
 }
+
+/* ===== v14: notes = photo on top, short details, square corners, 6 x 2 on laptop/desktop ===== */
+main { padding-top: 16px; }
+.board { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px 14px; align-items: start; }
+@media (max-width: 1099px) { .board { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 820px) { .board { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 10px; } }
+.board > :not(.note-wrap) { grid-column: 1 / -1; }
+.note-wrap, .note-wrap.no-photo { width: auto; justify-self: stretch; align-self: start; }
+.curl { display: none; }
+.note, .note.no-photo { aspect-ratio: auto; min-height: 0; clip-path: none; border-radius: 2px; padding: 12px 9px 9px; }
+.note-left, .note.no-photo .note-left { width: 100%; }
+/* photo height is set so 2 rows of notes fit on the screen */
+.note-photo { --txt: 170px; position: static; order: 0; display: block; width: 100%; height: clamp(56px, calc((100vh - 192px) / 2 - var(--txt)), 230px);
+  max-height: none; margin: 0 0 7px; border-radius: 5px; object-fit: cover; }
+.note-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.tag { font-size: 10px; padding: 1px 6px; border-radius: 4px; letter-spacing: .2px; white-space: nowrap; }
+.posted { font-size: 10.5px; gap: 3px; }
+.posted .ico { width: 11px; height: 11px; }
+.note-left h3 { font-size: 14.5px; margin: 5px 0 0; line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.spec { font-size: 11px; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.facts { grid-template-columns: 11px auto 1fr; column-gap: 4px; row-gap: 0; font-size: 11px; line-height: 1.35; margin-top: 5px; }
+.facts .ico { width: 11px; height: 11px; margin-top: 2px; }
+.facts .v { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.note-foot, .note.no-photo .note-foot { margin-top: auto; padding: 7px 0 0; flex-direction: row; align-items: center; justify-content: flex-start; gap: 6px; }
+.wa { font-size: 11.5px; gap: 5px; min-height: 28px; padding: 0 9px 0 2px; }
+.wa svg { width: 22px; height: 22px; }
+@media (min-width: 1700px) {
+  .note-photo { --txt: 190px; }
+  .tag { font-size: 11px; } .posted { font-size: 11.5px; }
+  .note-left h3 { font-size: 16px; } .spec, .facts { font-size: 12px; } .wa { font-size: 12.5px; min-height: 30px; } .wa svg { width: 24px; height: 24px; }
+}
+@media (max-width: 820px) {
+  .note, .note.no-photo { padding: 11px 8px 8px; }
+  .note-photo { height: 105px; }
+  .note-left h3 { font-size: 14px; }
+  .posted { font-size: 9.5px; } .tag { font-size: 9px; }
+  .facts { font-size: 10.5px; }
+  .wa { font-size: 10.5px; }
+}
+
+/* Post + My account buttons */
+.post-pair { display: flex; gap: 8px; }
+.acct-btn { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 14px; background: var(--navy, #0F2A4A); color: #fff;
+  border: 1px solid rgba(255,255,255,.25); border-radius: 7px; font-weight: 700; font-size: 14px; text-decoration: none; white-space: nowrap; }
+.acct-btn:hover { color: var(--gold); }
+.acct-short { display: none; }
+.post-btn { white-space: nowrap; }
+@media (max-width: 820px) {
+  .post-pair { grid-column: span 1; gap: 4px; min-width: 0; }
+  .post-pair > a { min-width: 0; justify-content: center; gap: 0; min-height: 30px; padding: 0 2px; font-size: 11px; border-radius: 6px; overflow: hidden; }
+  .post-pair > .post-btn { flex: 1.6 1 0; }
+  .post-pair > .acct-btn { flex: 1 1 0; }
+  .post-pair .post-btn svg { display: none; }
+  .post-pair .acct-btn svg { display: block; width: 17px; height: 17px; }
+  .acct-long, .acct-short { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+
+/* admin bar on the main board (admin only) */
+.admin-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: -4px 0 16px; padding: 9px 14px; border-radius: 8px;
+  background: #011C45; color: #E5ECF5; font-size: 13.5px; border: 1px solid rgba(245,184,0,.6); }
+.admin-bar .ab-title { background: var(--gold, #F5B800); color: #011C45; font-weight: 800; padding: 2px 9px; border-radius: 5px; font-size: 12px; }
+.admin-bar b { color: #fff; margin-right: 4px; }
+.admin-bar strong { color: var(--gold, #F5B800); font-size: 15px; }
+.admin-bar .ab-link { margin-left: auto; color: #fff; font-weight: 600; }
+@media (max-width: 820px) { .admin-bar { font-size: 11.5px; gap: 4px 10px; padding: 7px 10px; } .admin-bar strong { font-size: 12.5px; } .admin-bar .ab-link { margin-left: 0; } }
+.btn-sm { min-height: 30px; padding: 0 10px; font-size: 12.5px; }
+@media (min-width: 821px) and (max-width: 1099px) { .note-photo { height: auto; aspect-ratio: 4 / 3; } }
