@@ -396,3 +396,7 @@ main { padding-top: 16px; }
 .price-row input { flex: 1 1 60%; min-width: 0; }
 .price-row select { flex: 1 1 40%; min-width: 0; }
 #a5o { margin-top: 8px; }
+
+/* v16 (40): no pin on the notes */
+.pin { display: none; }
+.board { row-gap: 14px; }

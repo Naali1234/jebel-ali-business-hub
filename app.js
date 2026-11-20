@@ -120,7 +120,6 @@
     const facts = factList(a, true);
     const ph = firstPhoto(a);
     return `<div class="note-wrap${ph ? '' : ' no-photo'}" data-id="${a.id || ''}" ${a.id ? 'role="button" tabindex="0" aria-label="' + esc(t('open_details') + ': ' + L(a, 'product')) + '"' : ''}>
-      <span class="pin p${(n + 1) % 6}" aria-hidden="true"></span>
       <article class="note c${n}${ph ? '' : ' no-photo'}">
         ${ph ? `<div class="note-photo" role="img" aria-label="${esc(L(a, 'product'))}" style="background-image:url('${esc(ph)}')"></div>` : ''}
         <div class="note-body">
