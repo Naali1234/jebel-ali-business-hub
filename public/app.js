@@ -1,7 +1,7 @@
 // Jebel Ali Business Hub - front end
 (function () {
   'use strict';
-
+ 
   const $ = (s, el = document) => el.querySelector(s);
   const view = $('#view');
   const AED = 3.6725; // 1 USD = 3.6725 AED (fixed rate)
@@ -15,7 +15,7 @@
     payment: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path fill-rule="evenodd" d="M4 5h14a2 2 0 0 1 2 2v1h-5a4 4 0 0 0 0 8h5v1a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm11 5h7v4h-7a2 2 0 0 1 0-4Zm0 1.2a.8.8 0 1 0 0 1.6.8.8 0 0 0 0-1.6Z"/></svg>',
     date: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   };
-
+ 
   let config = { plans: {}, regions: [], pay_links: {}, ad_days: 3, plan_days: 90, free_ads: 5 };
   // ---------- language (English / Arabic / Chinese) ----------
   const I18N = window.JABH_I18N || { en: {} };
@@ -48,7 +48,7 @@
   let unread = 0;
   let installPrompt = null;
   const board = { filter: 'all', cat: '', region: '', q: '', page: 0, ads: [], more: false };
-
+ 
   // ---------- utils ----------
   function esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -86,7 +86,7 @@
     const isBuy = a.ad_type === 'buy';
     const f = [];
     if (onNote) {
-      if (a.price) f.push(['price', t('f_price'), a.price]);
+      if (a.price) f.push(['price', t('f_price'), priceText(a)]);
       f.push(['quantity', t('f_quantity'), a.quantity]);
       f.push(['location', isBuy ? t('f_delivery') : t('f_location'), L(a, 'location')]);
       return f;
@@ -94,39 +94,48 @@
     if (a.origin) f.push(['origin', t('f_origin'), L(a, 'origin')]);
     if (a.region && !isBuy && !onNote) f.push(['region', t('f_market'), regionName(a.region)]);
     f.push(['quantity', t('f_quantity'), a.quantity]);
-    if (a.price) f.push(['price', t('f_price'), a.price]);
+    if (a.price) f.push(['price', t('f_price'), priceText(a)]);
     f.push(['location', isBuy ? t('f_delivery') : t('f_location'), L(a, 'location')]);
     f.push(['payment', t('f_payment'), L(a, 'payment')]);
     return f;
   }
+  function termName(v) {
+    if (!v) return '';
+    if (v === 'EXW') return t('pt_exw');
+    if (v === 'COD') return t('pt_cod');
+    return v;
+  }
+  const priceText = (a) => (a.price || '') + (a.price_term ? ' · ' + termName(a.price_term) : '');
+  const firstPhoto = (a) => (a.photos && a.photos.length ? a.photos[0] : a.photo) || null;
   function waLink(a) {
     const wa = String(a.whatsapp || '').replace(/\D/g, '');
     const text = encodeURIComponent(t(a.ad_type === 'buy' ? 'wa_buy' : 'wa_offer', { p: L(a, 'product') }));
     return `https://wa.me/${wa}?text=${text}`;
   }
-
+ 
   // ---------- sticky note ----------
   function noteHTML(a, i) {
     const n = (a.id || i || 0) % 6;
     const isBuy = a.ad_type === 'buy';
     const facts = factList(a, true);
-    return `<div class="note-wrap${a.photo ? '' : ' no-photo'}" data-id="${a.id || ''}" ${a.id ? 'role="button" tabindex="0" aria-label="' + esc(t('open_details') + ': ' + L(a, 'product')) + '"' : ''}>
-      <span class="pin p${(n + 1) % 6}" aria-hidden="true"></span>
-      <article class="note c${n}${a.photo ? '' : ' no-photo'}">
-        ${a.photo ? `<img class="note-photo" src="${esc(a.photo)}" alt="${esc(L(a, 'product'))}" loading="lazy">` : ''}
-        <div class="note-left">
-          <div class="note-top"><span class="tag ${isBuy ? 'buy' : 'sale'}">${isBuy ? t('tag_buy') : t('tag_sale')}</span>${a.approved_at ? `<span class="posted">${ICONS.date}${fmtDate(a.approved_at)}</span>` : ''}</div>
-          <h3>${esc(L(a, 'product'))}</h3>
-          ${a.specification ? `<div class="spec">${esc(L(a, 'specification'))}</div>` : ''}
-          <div class="facts">${facts.map(([ic, k, v]) => `${ICONS[ic]}<span class="k">${k}</span><span class="v">${esc(v)}</span>`).join('')}</div>
-        </div>
-        <div class="note-foot">
-          <a class="wa" href="${waLink(a)}" target="_blank" rel="noopener">${WA_ICON}${esc(fmtPhone(a.whatsapp))}</a>
+    const ph = firstPhoto(a);
+    return `<div class="note-wrap${ph ? '' : ' no-photo'}" data-id="${a.id || ''}" ${a.id ? 'role="button" tabindex="0" aria-label="' + esc(t('open_details') + ': ' + L(a, 'product')) + '"' : ''}>
+      <article class="note c${n}${ph ? '' : ' no-photo'}">
+        ${ph ? `<div class="note-photo" role="img" aria-label="${esc(L(a, 'product'))}" style="background-image:url('${esc(ph)}')"></div>` : ''}
+        <div class="note-body">
+          <div class="note-left">
+            <div class="note-top"><span class="tag ${isBuy ? 'buy' : 'sale'}">${isBuy ? t('tag_buy') : t('tag_sale')}</span>${a.approved_at ? `<span class="posted">${ICONS.date}${fmtDate(a.approved_at)}</span>` : ''}</div>
+            <h3>${esc(L(a, 'product'))}</h3>
+            <div class="facts">${facts.map(([ic, k, v]) => `${ICONS[ic]}<span class="k">${k}</span><span class="v">${esc(v)}</span>`).join('')}</div>
+          </div>
+          <div class="note-foot">
+            <a class="wa" href="${waLink(a)}" target="_blank" rel="noopener">${WA_ICON}${esc(fmtPhone(a.whatsapp))}</a>
+          </div>
         </div>
       </article>
     </div>`;
   }
-
+ 
   // ---------- detail window ----------
   function closeModal() {
     const m = $('#modal');
@@ -147,7 +156,8 @@
     m.innerHTML = `<div class="modal-bg" data-close="1"></div>
       <section class="modal-card" role="dialog" aria-modal="true" aria-label="${esc(L(a, 'product'))}">
         <button class="modal-x" data-close="1" aria-label="${esc(t('close'))}">✕</button>
-        ${a.photo ? `<a class="modal-photo" href="${esc(a.photo)}" target="_blank" rel="noopener"><img src="${esc(a.photo)}" alt="${esc(L(a, 'product'))}"></a>` : ''}
+        ${firstPhoto(a) ? `<div class="modal-gallery"><a class="modal-photo" id="bigPhoto" href="${esc(firstPhoto(a))}" target="_blank" rel="noopener"><img src="${esc(firstPhoto(a))}" alt="${esc(L(a, 'product'))}"></a>
+          ${(a.photos || []).length > 1 ? `<div class="thumbs">${a.photos.map((u, k) => `<button type="button" class="thumb${k === 0 ? ' on' : ''}" data-src="${esc(u)}" aria-label="${esc(L(a, 'product'))} ${k + 1}"><img src="${esc(u)}" alt=""></button>`).join('')}</div>` : ''}</div>` : ''}
         <div class="modal-body">
           <span class="tag ${isBuy ? 'buy' : 'sale'}">${isBuy ? t('tag_buy') : t('tag_sale')}</span>
           <h2>${esc(L(a, 'product'))}</h2>
@@ -185,6 +195,13 @@
       try { const th = await postJSON('/threads', { ad_id: a.id }); closeModal(); location.hash = '#/messages/' + th.id; }
       catch (e) { msg($('#shareMsg'), e.message); }
     };
+    m.querySelectorAll('.thumb').forEach((b) => {
+      b.onclick = () => {
+        const big = $('#bigPhoto');
+        big.href = b.dataset.src; big.querySelector('img').src = b.dataset.src;
+        m.querySelectorAll('.thumb').forEach((x) => x.classList.toggle('on', x === b));
+      };
+    });
     const db = $('#delBtn');
     if (db) db.onclick = async () => {
       if (!confirm(t('delete_confirm'))) return;
@@ -200,7 +217,7 @@
     return r;
   }
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').hidden) closeModal(); });
-
+ 
   // ---------- board ----------
   function setNav() {
     document.querySelectorAll('.nav-btn[data-f]').forEach((b) => b.classList.toggle('on', b.dataset.f === board.filter));
@@ -237,45 +254,24 @@
     }
     if (!board.ads.length) {
       const what = board.filter === 'buy' ? t('empty_buy') : board.filter === 'sale' ? t('empty_sale') : t('empty_all');
-      view.innerHTML = adminBarHTML() + `<p class="empty">${what} ${t('be_first')} <a href="#/post">${t('post_yours')}</a>.</p>`;
-      loadAdminBar();
+      view.innerHTML = `<p class="empty">${what} ${t('be_first')} <a href="#/post">${t('post_yours')}</a>.</p>`;
       return;
     }
-    view.innerHTML = adminBarHTML() + `<div class="board">${board.ads.map(noteHTML).join('')}</div>` +
+    view.innerHTML = `<div class="board">${board.ads.map(noteHTML).join('')}</div>` +
       (board.more ? `<button class="more" id="moreBtn">${t('show_more')}</button>` : '');
     wireNotes();
-    loadAdminBar();
     const mb = $('#moreBtn');
     if (mb) mb.onclick = () => { board.page += 1; loadBoard(false); };
-  }
-  // admin only: site visits + accounts, shown above the board
-  let adminStats = null;
-  function adminBarHTML() {
-    if (!me || !me.user.is_admin) return '';
-    const s = adminStats;
-    const n = (x) => (s ? Number(x).toLocaleString('en-US') : '…');
-    return `<div class="admin-bar" id="adminBar">
-      <span class="ab-title">Admin</span>
-      <span class="ab-grp"><b>Site visits</b> Today <strong>${n(s && s.visits.today)}</strong> · This week <strong>${n(s && s.visits.week)}</strong> · Total <strong>${n(s && s.visits.total)}</strong></span>
-      <span class="ab-grp"><b>Accounts</b> Total <strong>${n(s && s.accounts.total)}</strong> · New today <strong>${n(s && s.accounts.today)}</strong></span>
-      <a class="ab-link" href="#/admin">Open Admin page →</a>
-    </div>`;
-  }
-  async function loadAdminBar() {
-    if (!me || !me.user.is_admin) return;
-    try { adminStats = await api('/admin/stats'); } catch (e) { return; }
-    const el = $('#adminBar');
-    if (el) el.outerHTML = adminBarHTML();
   }
   function countVisit() {
     try { if (sessionStorage.getItem('jabh_v')) return; sessionStorage.setItem('jabh_v', '1'); } catch (e) { /* ignore */ }
     fetch('/api/visit', { method: 'POST' }).catch(() => {});
   }
-
+ 
   function goBoard() {
     if (location.hash !== '#/' && location.hash !== '') location.hash = '#/'; else loadBoard(true);
   }
-
+ 
   async function loadStats() {
     try {
       const d = await api('/stats');
@@ -284,7 +280,7 @@
       $('#stNew').textContent = d.new_today;
     } catch (e) { /* keep dashes */ }
   }
-
+ 
   async function loadCategories() {
     try { categories = (await api('/categories')).categories || []; } catch (e) { categories = []; }
     const menu = $('#catMenu');
@@ -292,7 +288,7 @@
       (categories.length ? categories.map((c) => `<button data-c="${esc(c.name)}">${esc(catName(c.name, c.i18n))} <span class="cnt">(${c.n})</span></button>`).join('')
         : `<div class="dd-empty">${t('no_categories')}</div>`);
   }
-
+ 
   function wireDropdown(btnId, menuId, onPick) {
     const btn = $('#' + btnId);
     const menu = $('#' + menuId);
@@ -310,7 +306,7 @@
       onPick(b.dataset.c ?? b.dataset.r ?? '');
     };
   }
-
+ 
   function renderRegionMenu() {
     $('#regMenu').innerHTML = `<button data-r="">${t('all_regions')}</button>` +
       (config.regions || []).map(([k]) => `<button data-r="${k}">${esc(regionName(k))}</button>`).join('');
@@ -333,7 +329,7 @@
       timer = setTimeout(() => { board.q = e.target.value.trim(); goBoard(); }, 350);
     });
   }
-
+ 
   // ---------- login / signup ----------
   function viewLogin(next) {
     view.innerHTML = `<section class="panel">
@@ -354,7 +350,7 @@
       } catch (err) { msg($('#m'), err.message); }
     };
   }
-
+ 
   function viewSignup(next) {
     view.innerHTML = `<section class="panel">
       <h2>${t('signup_title')}</h2><p class="sub">${t('signup_sub', { n: config.free_ads })}</p>
@@ -376,7 +372,7 @@
       } catch (err) { msg($('#m'), err.message); }
     };
   }
-
+ 
   // ---------- post an ad ----------
   async function resizeImage(file) {
     const bmp = await createImageBitmap(file);
@@ -387,7 +383,7 @@
     c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
     return new Promise((res) => c.toBlob(res, 'image/jpeg', 0.82));
   }
-
+ 
   function viewPost() {
     if (!me) { location.hash = '#/login?next=post'; return; }
     const left = me.balance.left;
@@ -408,11 +404,14 @@
         <div class="field"><label for="a3">4. ${t('q_origin')}</label><input id="a3" name="origin" maxlength="40" placeholder="${esc(t('eg_origin'))}"></div>
         <div class="field" id="regField"><label for="a3r">5. ${t('q_region')} <span class="hint">${t('q_region_hint')}</span></label><select id="a3r" name="region" required>${regionOpts}</select></div>
         <div class="field"><label for="a4" id="l4">6. ${t('q_qty_sale')}</label><input id="a4" name="quantity" maxlength="40" required placeholder="${esc(t('eg_qty'))}"></div>
-        <div class="field"><label for="a5">7. ${t('q_price')}</label><input id="a5" name="price" maxlength="40" required placeholder="${esc(t('eg_price'))}"></div>
+        <div class="field"><label for="a5">7. ${t('q_price')}</label>
+          <div class="price-row"><input id="a5" name="price" maxlength="40" required placeholder="${esc(t('eg_price'))}">
+          <select id="a5t" name="price_term" required aria-label="${esc(t('pt_choose'))}"><option value="">${t('pt_choose')}…</option><option value="CIF">CIF</option><option value="FOB">FOB</option><option value="EXW">${t('pt_exw')}</option><option value="COD">${t('pt_cod')}</option><option value="other">${t('pt_other')}</option></select></div>
+          <input id="a5o" name="price_term_other" maxlength="30" placeholder="${esc(t('pt_other_ph'))}" hidden></div>
         <div class="field"><label for="a6" id="l6">8. ${t('q_loc_sale')}</label><input id="a6" name="location" maxlength="60" required placeholder="${esc(t('eg_loc'))}"></div>
         <div class="field"><label for="a7">9. ${t('q_payment')}</label><input id="a7" name="payment" maxlength="40" required placeholder="${esc(t('eg_pay'))}"></div>
         <div class="field"><label for="a8w">10. ${t('q_wa')}</label><input id="a8w" dir="ltr" value="${esc(fmtPhone(me.user.phone))}" readonly></div>
-        <div class="field"><label for="a9">11. ${t('q_photo')} <span class="hint">${t('optional')}</span></label><input id="a9" name="photo" type="file" accept="image/*"></div>
+        <div class="field"><label for="a9">11. ${t('q_photo')} <span class="hint">${t('optional')}</span></label><input id="a9" name="photo" type="file" accept="image/*" multiple><div class="thumbs post-thumbs" id="pthumbs"></div></div>
         <div class="field"><label for="a10">12. ${t('q_details')} <span class="hint">${t('q_details_hint')} <span id="cnt">0</span>/500</span></label>
           <textarea id="a10" name="details" maxlength="500" rows="4" placeholder="${esc(t('eg_details'))}"></textarea></div>
         <h3>${t('preview')}</h3>
@@ -422,8 +421,8 @@
       </form></section>`;
     const f = $('#f');
     if (!f) return;
-    let photoBlob = null;
-    let photoURL = '';
+    let photoBlobs = [];
+    let photoURLs = [];
     const preview = () => {
       const fd = new FormData(f);
       const buy = fd.get('ad_type') === 'buy';
@@ -432,24 +431,30 @@
       $('#regField').hidden = buy;
       $('#a3r').required = !buy;
       $('#cnt').textContent = String((fd.get('details') || '').length);
+      const other = fd.get('price_term') === 'other';
+      $('#a5o').hidden = !other;
+      $('#a5o').required = other;
+      const term = other ? (fd.get('price_term_other') || '') : (fd.get('price_term') || '');
       const a = {
         ad_type: fd.get('ad_type'), id: 0, product: fd.get('product') || t('product_name'), specification: fd.get('specification'), origin: fd.get('origin'),
-        region: buy ? '' : fd.get('region'), quantity: fd.get('quantity') || '—', price: fd.get('price'), location: fd.get('location') || '—', payment: fd.get('payment') || '—',
-        whatsapp: me.user.phone, photo: photoURL || null, approved_at: Date.now(),
+        region: buy ? '' : fd.get('region'), quantity: fd.get('quantity') || '—', price: fd.get('price'), price_term: term, location: fd.get('location') || '—', payment: fd.get('payment') || '—',
+        whatsapp: me.user.phone, photos: photoURLs, approved_at: Date.now(),
       };
       $('#pv').innerHTML = noteHTML(a, 1);
     };
     f.addEventListener('input', preview);
     f.addEventListener('change', preview);
     $('#a9').addEventListener('change', async (e) => {
-      const file = e.target.files[0];
-      photoBlob = null; photoURL = '';
-      if (file) {
+      const files = [...e.target.files];
+      photoBlobs = []; photoURLs = [];
+      msg($('#m'), files.length > 3 ? t('photos_max') : '', true);
+      for (const file of files.slice(0, 3)) {
         try {
-          photoBlob = await resizeImage(file);
-          photoURL = URL.createObjectURL(photoBlob);
+          const b = await resizeImage(file);
+          photoBlobs.push(b); photoURLs.push(URL.createObjectURL(b));
         } catch (err) { msg($('#m'), t('photo_bad')); }
       }
+      $('#pthumbs').innerHTML = photoURLs.map((u) => `<span class="thumb"><img src="${u}" alt=""></span>`).join('');
       preview();
     });
     preview();
@@ -457,7 +462,7 @@
       e.preventDefault();
       const fd = new FormData(f);
       fd.delete('photo');
-      if (photoBlob) fd.append('photo', photoBlob, 'photo.jpg');
+      photoBlobs.forEach((b, k) => fd.append('photo', b, 'photo' + (k + 1) + '.jpg'));
       $('#go').disabled = true;
       $('#go').textContent = t('posting');
       try {
@@ -474,7 +479,7 @@
       }
     };
   }
-
+ 
   // ---------- account ----------
   function statusBadge(s, exp) {
     const st = s === 'approved' && exp && exp < Date.now() ? 'expired' : s;
@@ -542,7 +547,7 @@
       };
     });
   }
-
+ 
   // ---------- messages ----------
   let chatTimer = null;
   function timeLabel(ms) {
@@ -624,7 +629,7 @@
     try { unread = (await api('/unread')).unread || 0; } catch (e) { /* ignore */ }
     renderAcctBox();
   }
-
+ 
   // ---------- admin ----------
   async function viewAdmin() {
     if (!me || !me.user.is_admin) { location.hash = '#/login?next=admin'; return; }
@@ -634,10 +639,16 @@
     view.innerHTML = `<section class="panel wide">
       <div class="row" style="justify-content:space-between"><h2>Admin</h2><div class="row"><a class="btn btn-line" href="#/messages">Messages${unread ? ' (' + unread + ')' : ''}</a><a href="#/account">My account</a></div></div>
       <div class="balance">
+        <div class="stat"><b>${s.visits_today}</b><span>site visits today</span></div>
+        <div class="stat"><b>${s.visits_week}</b><span>site visits this week</span></div>
+        <div class="stat"><b>${s.visits_total}</b><span>site visits total</span></div>
+        <div class="stat"><b>${s.users}</b><span>accounts total</span></div>
+        <div class="stat"><b>${s.users_today}</b><span>new accounts today</span></div>
+      </div>
+      <div class="balance">
         <div class="stat"><b>${s.pending_ads}</b><span>ads waiting approval</span></div>
         <div class="stat"><b>${s.pending_payments}</b><span>payments to check</span></div>
         <div class="stat"><b>${s.live_ads}</b><span>ads live now</span></div>
-        <div class="stat"><b>${s.users}</b><span>sellers</span></div>
         <div class="stat"><b>AED ${aed(s.income_usd_30d)}</b><span>sales last 30 days ($${s.income_usd_30d})</span></div>
         <div class="stat"><b>AED ${aed(s.income_usd)}</b><span>total sales ($${s.income_usd})</span></div>
       </div>
@@ -651,6 +662,8 @@
       <h3>Ads waiting approval</h3>
       ${d.pending_ads.map((a) => `<div class="pending-card">${noteHTML({ ...a, approved_at: null, id: 0 })}<div>
           <p><b>Seller:</b> ${esc(a.seller)}${a.company ? ' · ' + esc(a.company) : ''}</p>
+          ${a.specification ? `<p><b>Specification:</b> ${esc(a.specification)}</p>` : ''}
+          ${(a.photos || []).length > 1 ? `<p class="small">${a.photos.length} photos (tap the note on the board to see all)</p>` : ''}
           <p class="small">Posted ${fmtDate(a.created_at)}${a.region ? ' · Market: ' + esc(regionName(a.region)) : ''}</p>
           ${a.details ? `<p><b>More details:</b><br><span class="details">${esc(a.details)}</span></p>` : ''}
           ${a.ai_note ? `<p class="msg err">${esc(a.ai_note)}</p>` : ''}
@@ -672,7 +685,7 @@
       };
     });
   }
-
+ 
   // ---------- header Log in / Log out ----------
   async function refreshMe() {
     try { const d = await api('/me'); me = d.user ? d : null; } catch (e) { me = null; }
@@ -733,7 +746,7 @@
     m.hidden = false;
     m.onclick = (e) => { if (e.target.closest('[data-close]')) closeModal(); };
   }
-
+ 
   function applyStaticText() {
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;
     document.querySelectorAll('[data-i18n]').forEach((el) => { el.innerHTML = t(el.dataset.i18n); });
@@ -752,14 +765,14 @@
     if (!$('#modal').hidden) closeModal();
     route();
   }
-
+ 
   async function logout() {
     try { await postJSON('/logout', {}); } catch (e) { /* ignore */ }
     me = null;
     renderAcctBox();
     goBoard();
   }
-
+ 
   // ---------- router ----------
   async function route() {
     const h = location.hash.replace(/^#\/?/, '');
@@ -781,7 +794,7 @@
     if (page.startsWith('messages/')) return viewChat(page.slice(9));
     return loadBoard(true);
   }
-
+ 
   async function start() {
     applyStaticText();
     try { config = { ...config, ...(await api('/config')) }; } catch (e) { /* board still loads */ }
@@ -797,3 +810,4 @@
   if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
   start();
 })();
+ 
