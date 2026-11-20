@@ -141,7 +141,9 @@ function publicAd(a) {
     payment: a.payment,
     whatsapp: a.whatsapp,
     category: a.category,
+    price_term: a.price_term || '',
     photo: a.photo_id ? `/api/photo/${a.photo_id}` : null,
+    photos: [a.photo_id, a.photo2_id, a.photo3_id].filter(Boolean).map((id) => `/api/photo/${id}`),
     created_at: a.created_at,
     approved_at: a.approved_at,
     expires_at: a.expires_at,
@@ -166,8 +168,9 @@ function pickTranslations(out) {
   return Object.keys(res).length ? JSON.stringify(res) : null;
 }
 
-async function aiTidy(env, fields, photo) {
-  const fallback = { ...fields, category: guessCategory(`${fields.product} ${fields.specification}`), photo_ok: null, reason: '', i18n: null };
+async function aiTidy(env, fields, photos) {
+  const photo = photos && photos.length ? photos[0] : null;
+  const fallback = { ...fields, category: guessCategory(`${fields.product} ${fields.specification}`), photos_ok: (photos || []).map(() => true), reason: '', i18n: null };
   if (!env.ANTHROPIC_API_KEY) return fallback;
   const prompt = `You prepare commodity trade ads for a notice board in Jebel Ali, Dubai.
 The seller may write in English, Arabic or Chinese. Write the main fields in English.
@@ -175,16 +178,16 @@ Tidy the seller's details below. Fix spelling and capitalisation, format numbers
 format prices like "$480 / MT" (keep the seller's currency and unit), keep each value short (max 40 characters). Never invent or change facts, prices or numbers. Keep empty values empty.
 Set "category" to a short general product family name of 1-2 words in English Title Case, e.g. "Rice", "Sugar", "Cooking Oil", "Copper", "Fertilizer", "Cement" (not the grade or brand).
 "details" is free text from the seller: fix spelling only, keep it under 500 characters, keep line breaks.
-${photo ? 'A product photo is attached. Set "photo_ok" to true only if it plausibly shows the product and has nothing offensive or unrelated (no people-focused, explicit, or text-only screenshots); otherwise false with a short "reason".' : 'There is no photo: set "photo_ok" to null.'}
+${photo ? `${photos.length} product photo(s) attached, in order. Set "photos_ok" to an array of ${photos.length} booleans: true only if that photo plausibly shows the product and has nothing offensive or unrelated (no people-focused, explicit, or text-only screenshots); otherwise false, with a short "reason".` : 'There are no photos: set "photos_ok" to [].'}
 Also translate into Arabic ("ar") and Simplified Chinese ("zh") the fields product, specification, origin, location, payment, details and category.
 In the translations keep numbers, prices, units (MT, KG, $), grades and codes (ICUMSA 45, LC, TT, SBLC, CIF, FOB, SGS) exactly as they are; translate empty values as empty.
-Reply with JSON only, no other text, with keys: product, specification, origin, quantity, price, location, payment, details, category, photo_ok, reason, ar, zh
+Reply with JSON only, no other text, with keys: product, specification, origin, quantity, price, location, payment, details, category, photos_ok, reason, ar, zh
 (ar and zh are objects with keys product, specification, origin, location, payment, details, category).
 
 Seller details:
 ${JSON.stringify(fields)}`;
   const content = [];
-  if (photo) content.push({ type: 'image', source: { type: 'base64', media_type: photo.mime, data: photo.b64 } });
+  for (const ph of photos || []) content.push({ type: 'image', source: { type: 'base64', media_type: ph.mime, data: ph.b64 } });
   content.push({ type: 'text', text: prompt });
   try {
     const res = await fetch('https://api.anthropic.com/v1/messages', {
@@ -214,7 +217,7 @@ ${JSON.stringify(fields)}`;
       payment: pick('payment'),
       details: fields.details ? (String(out.details || '').trim().slice(0, 500) || fields.details) : '',
       category: out.category ? cleanCategory(out.category) : fallback.category,
-      photo_ok: photo ? out.photo_ok !== false : null,
+      photos_ok: (photos || []).map((_, i) => !(Array.isArray(out.photos_ok) && out.photos_ok[i] === false)),
       reason: clean(out.reason, 120),
       i18n: pickTranslations(out),
     };
@@ -223,9 +226,21 @@ ${JSON.stringify(fields)}`;
   }
 }
 
+// ---------- schema upgrades (run once per server start; harmless if already done) ----------
+let schemaReady = false;
+async function ensureSchema(env) {
+  if (schemaReady) return;
+  for (const sql of ['ALTER TABLE ads ADD COLUMN price_term TEXT', 'ALTER TABLE ads ADD COLUMN photo2_id INTEGER', 'ALTER TABLE ads ADD COLUMN photo3_id INTEGER']) {
+    try { await env.DB.prepare(sql).run(); } catch (e) { /* column already there */ }
+  }
+  schemaReady = true;
+}
+const PRICE_TERMS = ['CIF', 'FOB', 'EXW', 'COD'];
+
 // ---------- routes ----------
 export async function onRequest(context) {
   const { request, env, params } = context;
+  await ensureSchema(env);
   const parts = Array.isArray(params.route) ? params.route : [params.route].filter(Boolean);
   const path = '/' + parts.join('/');
   const method = request.method;
@@ -408,38 +423,42 @@ export async function onRequest(context) {
       if (!fields.product || !fields.quantity || !fields.price || !fields.location || !fields.payment) {
         return fail('Please fill in Product name, Available quantity, Price, Location and Payment term.');
       }
+      const termSel = String(form.get('price_term') || '');
+      const priceTerm = PRICE_TERMS.includes(termSel) ? termSel : termSel === 'other' ? clean(form.get('price_term_other'), 30) : '';
+      if (!priceTerm) return fail('Please choose the price term (CIF, FOB, Ex Works, Cash on Delivery or Other).');
       const now = Date.now();
       const credit = await env.DB.prepare(
         "SELECT id FROM credits WHERE user_id = ? AND status = 'active' AND ads_used < ads_total AND (expires_at IS NULL OR expires_at > ?) ORDER BY (expires_at IS NULL), expires_at ASC LIMIT 1"
       ).bind(user.id, now).first();
       if (!credit) return fail('You have no ads left. Please choose a plan.', 402);
 
-      let photo = null;
-      const file = form.get('photo');
-      if (file && typeof file === 'object' && file.size > 0) {
+      const photos = [];
+      for (const file of form.getAll('photo').slice(0, 3)) {
+        if (!file || typeof file !== 'object' || !file.size) continue;
         if (file.size > MAX_PHOTO_BYTES) return fail('Photo is too large. Please use a smaller photo.');
         const mime = ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ? file.type : null;
         if (!mime) return fail('Photo must be JPG, PNG or WEBP.');
-        photo = { mime, b64: toBase64(new Uint8Array(await file.arrayBuffer())) };
+        photos.push({ mime, b64: toBase64(new Uint8Array(await file.arrayBuffer())) });
       }
 
-      const ai = await aiTidy(env, fields, photo);
-      let photoId = null;
-      let note = '';
-      if (photo && ai.photo_ok !== false) {
-        const pr = await env.DB.prepare('INSERT INTO photos (mime, data) VALUES (?, ?)').bind(photo.mime, photo.b64).run();
-        photoId = pr.meta.last_row_id;
-      } else if (photo) {
-        note = 'Photo removed by AI check: ' + (ai.reason || 'did not match the product');
+      const ai = await aiTidy(env, fields, photos);
+      const photoIds = [];
+      let removed = 0;
+      for (let i = 0; i < photos.length; i++) {
+        if (ai.photos_ok && ai.photos_ok[i] === false) { removed++; continue; }
+        const pr = await env.DB.prepare('INSERT INTO photos (mime, data) VALUES (?, ?)').bind(photos[i].mime, photos[i].b64).run();
+        photoIds.push(pr.meta.last_row_id);
       }
+      const note = removed ? `${removed === 1 ? 'Photo' : removed + ' photos'} removed by AI check: ` + (ai.reason || 'did not match the product') : '';
+      const photoId = photoIds[0] || null;
 
       // Use one ad from the balance (only if still available)
       const upd = await env.DB.prepare('UPDATE credits SET ads_used = ads_used + 1 WHERE id = ? AND ads_used < ads_total').bind(credit.id).run();
       if (!upd.meta.changes) return fail('You have no ads left. Please choose a plan.', 402);
 
       const r = await env.DB.prepare(
-        "INSERT INTO ads (user_id, credit_id, ad_type, region, product, specification, origin, quantity, price, location, payment, details, i18n, whatsapp, category, photo_id, ai_note, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)"
-      ).bind(user.id, credit.id, adType, region, ai.product, ai.specification, ai.origin, ai.quantity, ai.price, ai.location, ai.payment, ai.details, ai.i18n, user.phone, ai.category, photoId, note, now).run();
+        "INSERT INTO ads (user_id, credit_id, ad_type, region, product, specification, origin, quantity, price, price_term, location, payment, details, i18n, whatsapp, category, photo_id, photo2_id, photo3_id, ai_note, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)"
+      ).bind(user.id, credit.id, adType, region, ai.product, ai.specification, ai.origin, ai.quantity, ai.price, priceTerm, ai.location, ai.payment, ai.details, ai.i18n, user.phone, ai.category, photoId, photoIds[1] || null, photoIds[2] || null, note, now).run();
       return json({ ok: true, id: r.meta.last_row_id, note, translated: !!ai.i18n });
     }
 
@@ -449,8 +468,10 @@ export async function onRequest(context) {
       const ad = await env.DB.prepare('SELECT * FROM ads WHERE id = ?').bind(id).first();
       if (!ad || ad.status === 'deleted') return fail('Ad not found.', 404);
       if (ad.user_id !== user.id && !user.is_admin) return fail('You can only delete your own ads.', 403);
-      const ops = [env.DB.prepare("UPDATE ads SET status = 'deleted', photo_id = NULL, expires_at = ? WHERE id = ?").bind(Date.now(), id)];
-      if (ad.photo_id) ops.push(env.DB.prepare('DELETE FROM photos WHERE id = ? AND NOT EXISTS (SELECT 1 FROM ads WHERE photo_id = ? AND id != ?)').bind(ad.photo_id, ad.photo_id, id));
+      const ops = [env.DB.prepare("UPDATE ads SET status = 'deleted', photo_id = NULL, photo2_id = NULL, photo3_id = NULL, expires_at = ? WHERE id = ?").bind(Date.now(), id)];
+      for (const pid of [ad.photo_id, ad.photo2_id, ad.photo3_id].filter(Boolean)) {
+        ops.push(env.DB.prepare('DELETE FROM photos WHERE id = ? AND NOT EXISTS (SELECT 1 FROM ads WHERE id != ? AND (photo_id = ? OR photo2_id = ? OR photo3_id = ?))').bind(pid, id, pid, pid, pid));
+      }
       // A waiting (not yet approved) ad goes back to the seller's balance
       if (ad.status === 'pending') ops.push(env.DB.prepare('UPDATE credits SET ads_used = MAX(ads_used - 1, 0) WHERE id = ?').bind(ad.credit_id));
       await env.DB.batch(ops);
@@ -560,15 +581,21 @@ export async function onRequest(context) {
 
       if (method === 'GET' && path === '/admin/summary') {
         // Housekeeping: delete photos of ads that expired more than a day ago
-        await env.DB.prepare(
-          "DELETE FROM photos WHERE id IN (SELECT photo_id FROM ads WHERE photo_id IS NOT NULL AND ((status = 'approved' AND expires_at < ?) OR status = 'rejected'))"
-        ).bind(now - DAY).run();
-        await env.DB.prepare(
-          "UPDATE ads SET photo_id = NULL WHERE photo_id IS NOT NULL AND ((status = 'approved' AND expires_at < ?) OR status = 'rejected')"
-        ).bind(now - DAY).run();
+        const oldAds = "((status = 'approved' AND expires_at < ?) OR status = 'rejected')";
+        for (const col of ['photo_id', 'photo2_id', 'photo3_id']) {
+          await env.DB.prepare(`DELETE FROM photos WHERE id IN (SELECT ${col} FROM ads WHERE ${col} IS NOT NULL AND ${oldAds})`).bind(now - DAY).run();
+          await env.DB.prepare(`UPDATE ads SET ${col} = NULL WHERE ${col} IS NOT NULL AND ${oldAds}`).bind(now - DAY).run();
+        }
 
         const q = async (sql, ...a) => (await env.DB.prepare(sql).bind(...a).first()) || {};
+        const qatarDay = (t) => new Date(t + 3 * 3600000).toISOString().slice(0, 10);
+        const today = qatarDay(now);
+        const midnight = Date.parse(today + 'T00:00:00Z') - 3 * 3600000;
+        await env.DB.prepare('CREATE TABLE IF NOT EXISTS visits (day TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0)').run();
+        const v = await env.DB.prepare('SELECT COALESCE(SUM(CASE WHEN day = ? THEN n END), 0) AS today, COALESCE(SUM(CASE WHEN day >= ? THEN n END), 0) AS week, COALESCE(SUM(n), 0) AS total FROM visits').bind(today, qatarDay(now - 6 * DAY)).first();
         const stats = {
+          visits_today: v.today || 0, visits_week: v.week || 0, visits_total: v.total || 0,
+          users_today: (await q('SELECT COUNT(*) AS n FROM users WHERE created_at >= ?', midnight)).n || 0,
           users: (await q('SELECT COUNT(*) AS n FROM users')).n || 0,
           live_ads: (await q("SELECT COUNT(*) AS n FROM ads WHERE status = 'approved' AND expires_at > ?", now)).n || 0,
           pending_ads: (await q("SELECT COUNT(*) AS n FROM ads WHERE status = 'pending'")).n || 0,
