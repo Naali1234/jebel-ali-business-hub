@@ -16,7 +16,7 @@
     date: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   };
 
-  let config = { plans: {}, regions: [], pay_links: {}, ad_days: 3, plan_days: 90, free_ads: 3 };
+  let config = { plans: {}, regions: [], pay_links: {}, ad_days: 3, plan_days: 90, free_ads: 5 };
   // ---------- language (English / Arabic / Chinese) ----------
   const I18N = window.JABH_I18N || { en: {} };
   const LANGS = ['en', 'ar', 'zh'];
@@ -85,14 +85,28 @@
   function factList(a, onNote) {
     const isBuy = a.ad_type === 'buy';
     const f = [];
+    if (onNote) {
+      if (a.price) f.push(['price', t('f_price'), priceText(a)]);
+      f.push(['quantity', t('f_quantity'), a.quantity]);
+      f.push(['location', isBuy ? t('f_delivery') : t('f_location'), L(a, 'location')]);
+      return f;
+    }
     if (a.origin) f.push(['origin', t('f_origin'), L(a, 'origin')]);
     if (a.region && !isBuy && !onNote) f.push(['region', t('f_market'), regionName(a.region)]);
     f.push(['quantity', t('f_quantity'), a.quantity]);
-    if (a.price) f.push(['price', t('f_price'), a.price]);
+    if (a.price) f.push(['price', t('f_price'), priceText(a)]);
     f.push(['location', isBuy ? t('f_delivery') : t('f_location'), L(a, 'location')]);
     f.push(['payment', t('f_payment'), L(a, 'payment')]);
     return f;
   }
+  function termName(v) {
+    if (!v) return '';
+    if (v === 'EXW') return t('pt_exw');
+    if (v === 'COD') return t('pt_cod');
+    return v;
+  }
+  const priceText = (a) => (a.price || '') + (a.price_term ? ' · ' + termName(a.price_term) : '');
+  const firstPhoto = (a) => (a.photos && a.photos.length ? a.photos[0] : a.photo) || null;
   function waLink(a) {
     const wa = String(a.whatsapp || '').replace(/\D/g, '');
     const text = encodeURIComponent(t(a.ad_type === 'buy' ? 'wa_buy' : 'wa_offer', { p: L(a, 'product') }));
@@ -104,22 +118,22 @@
     const n = (a.id || i || 0) % 6;
     const isBuy = a.ad_type === 'buy';
     const facts = factList(a, true);
-    return `<div class="note-wrap${a.photo ? '' : ' no-photo'}" data-id="${a.id || ''}" ${a.id ? 'role="button" tabindex="0" aria-label="' + esc(t('open_details') + ': ' + L(a, 'product')) + '"' : ''}>
+    const ph = firstPhoto(a);
+    return `<div class="note-wrap${ph ? '' : ' no-photo'}" data-id="${a.id || ''}" ${a.id ? 'role="button" tabindex="0" aria-label="' + esc(t('open_details') + ': ' + L(a, 'product')) + '"' : ''}>
       <span class="pin p${(n + 1) % 6}" aria-hidden="true"></span>
-      <article class="note c${n}${a.photo ? '' : ' no-photo'}">
-        <div class="note-left">
-          <span class="tag ${isBuy ? 'buy' : 'sale'}">${isBuy ? t('tag_buy') : t('tag_sale')}</span>
-          <h3>${esc(L(a, 'product'))}</h3>
-          ${a.specification ? `<div class="spec">${esc(L(a, 'specification'))}</div>` : ''}
-          <div class="facts">${facts.map(([ic, k, v]) => `${ICONS[ic]}<span class="k">${k}</span><span class="v">${esc(v)}</span>`).join('')}</div>
-        </div>
-        ${a.photo ? `<img class="note-photo" src="${esc(a.photo)}" alt="${esc(L(a, 'product'))}" loading="lazy">` : ''}
-        <div class="note-foot">
-          <a class="wa" href="${waLink(a)}" target="_blank" rel="noopener">${WA_ICON}${esc(fmtPhone(a.whatsapp))}</a>
-          ${a.approved_at ? `<span class="posted">${ICONS.date}${fmtDate(a.approved_at)}</span>` : ''}
+      <article class="note c${n}${ph ? '' : ' no-photo'}">
+        ${ph ? `<div class="note-photo" role="img" aria-label="${esc(L(a, 'product'))}" style="background-image:url('${esc(ph)}')"></div>` : ''}
+        <div class="note-body">
+          <div class="note-left">
+            <div class="note-top"><span class="tag ${isBuy ? 'buy' : 'sale'}">${isBuy ? t('tag_buy') : t('tag_sale')}</span>${a.approved_at ? `<span class="posted">${ICONS.date}${fmtDate(a.approved_at)}</span>` : ''}</div>
+            <h3>${esc(L(a, 'product'))}</h3>
+            <div class="facts">${facts.map(([ic, k, v]) => `${ICONS[ic]}<span class="k">${k}</span><span class="v">${esc(v)}</span>`).join('')}</div>
+          </div>
+          <div class="note-foot">
+            <a class="wa" href="${waLink(a)}" target="_blank" rel="noopener">${WA_ICON}${esc(fmtPhone(a.whatsapp))}</a>
+          </div>
         </div>
       </article>
-      <span class="curl" aria-hidden="true"></span>
     </div>`;
   }
 
@@ -143,7 +157,8 @@
     m.innerHTML = `<div class="modal-bg" data-close="1"></div>
       <section class="modal-card" role="dialog" aria-modal="true" aria-label="${esc(L(a, 'product'))}">
         <button class="modal-x" data-close="1" aria-label="${esc(t('close'))}">✕</button>
-        ${a.photo ? `<a class="modal-photo" href="${esc(a.photo)}" target="_blank" rel="noopener"><img src="${esc(a.photo)}" alt="${esc(L(a, 'product'))}"></a>` : ''}
+        ${firstPhoto(a) ? `<div class="modal-gallery"><a class="modal-photo" id="bigPhoto" href="${esc(firstPhoto(a))}" target="_blank" rel="noopener"><img src="${esc(firstPhoto(a))}" alt="${esc(L(a, 'product'))}"></a>
+          ${(a.photos || []).length > 1 ? `<div class="thumbs">${a.photos.map((u, k) => `<button type="button" class="thumb${k === 0 ? ' on' : ''}" data-src="${esc(u)}" aria-label="${esc(L(a, 'product'))} ${k + 1}"><img src="${esc(u)}" alt=""></button>`).join('')}</div>` : ''}</div>` : ''}
         <div class="modal-body">
           <span class="tag ${isBuy ? 'buy' : 'sale'}">${isBuy ? t('tag_buy') : t('tag_sale')}</span>
           <h2>${esc(L(a, 'product'))}</h2>
@@ -159,6 +174,7 @@
             <a class="btn btn-navy" href="tel:${esc(String(a.whatsapp).replace(/[^\d+]/g, ''))}">${t('call')}</a>
             <button class="btn btn-line" id="shareBtn">${t('share')}</button>
             ${me && me.user.id === a.user_id ? '' : `<button class="btn btn-gold" id="msgBtn">${isBuy ? t('msg_buyer') : t('msg_seller')}</button>`}
+            ${me && (me.user.id === a.user_id || me.user.is_admin) ? `<button class="btn btn-red" id="delBtn">${t('delete_ad')}</button>` : ''}
           </div>
           <div id="shareMsg"></div>
         </div>
@@ -180,7 +196,26 @@
       try { const th = await postJSON('/threads', { ad_id: a.id }); closeModal(); location.hash = '#/messages/' + th.id; }
       catch (e) { msg($('#shareMsg'), e.message); }
     };
+    m.querySelectorAll('.thumb').forEach((b) => {
+      b.onclick = () => {
+        const big = $('#bigPhoto');
+        big.href = b.dataset.src; big.querySelector('img').src = b.dataset.src;
+        m.querySelectorAll('.thumb').forEach((x) => x.classList.toggle('on', x === b));
+      };
+    });
+    const db = $('#delBtn');
+    if (db) db.onclick = async () => {
+      if (!confirm(t('delete_confirm'))) return;
+      try { await deleteAd(a.id); closeModal(); goBoard(); loadStats(); loadCategories(); }
+      catch (e) { msg($('#shareMsg'), e.message); }
+    };
     $('.modal-x').focus();
+  }
+  async function deleteAd(id) {
+    const r = await postJSON('/ads/' + id + '/delete', {});
+    board.ads = board.ads.filter((x) => String(x.id) !== String(id));
+    await refreshMe();
+    return r;
   }
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').hidden) closeModal(); });
 
@@ -229,6 +264,11 @@
     const mb = $('#moreBtn');
     if (mb) mb.onclick = () => { board.page += 1; loadBoard(false); };
   }
+  function countVisit() {
+    try { if (sessionStorage.getItem('jabh_v')) return; sessionStorage.setItem('jabh_v', '1'); } catch (e) { /* ignore */ }
+    fetch('/api/visit', { method: 'POST' }).catch(() => {});
+  }
+
   function goBoard() {
     if (location.hash !== '#/' && location.hash !== '') location.hash = '#/'; else loadBoard(true);
   }
@@ -365,11 +405,14 @@
         <div class="field"><label for="a3">4. ${t('q_origin')}</label><input id="a3" name="origin" maxlength="40" placeholder="${esc(t('eg_origin'))}"></div>
         <div class="field" id="regField"><label for="a3r">5. ${t('q_region')} <span class="hint">${t('q_region_hint')}</span></label><select id="a3r" name="region" required>${regionOpts}</select></div>
         <div class="field"><label for="a4" id="l4">6. ${t('q_qty_sale')}</label><input id="a4" name="quantity" maxlength="40" required placeholder="${esc(t('eg_qty'))}"></div>
-        <div class="field"><label for="a5">7. ${t('q_price')}</label><input id="a5" name="price" maxlength="40" required placeholder="${esc(t('eg_price'))}"></div>
+        <div class="field"><label for="a5">7. ${t('q_price')}</label>
+          <div class="price-row"><input id="a5" name="price" maxlength="40" required placeholder="${esc(t('eg_price'))}">
+          <select id="a5t" name="price_term" required aria-label="${esc(t('pt_choose'))}"><option value="">${t('pt_choose')}…</option><option value="CIF">CIF</option><option value="FOB">FOB</option><option value="EXW">${t('pt_exw')}</option><option value="COD">${t('pt_cod')}</option><option value="other">${t('pt_other')}</option></select></div>
+          <input id="a5o" name="price_term_other" maxlength="30" placeholder="${esc(t('pt_other_ph'))}" hidden></div>
         <div class="field"><label for="a6" id="l6">8. ${t('q_loc_sale')}</label><input id="a6" name="location" maxlength="60" required placeholder="${esc(t('eg_loc'))}"></div>
         <div class="field"><label for="a7">9. ${t('q_payment')}</label><input id="a7" name="payment" maxlength="40" required placeholder="${esc(t('eg_pay'))}"></div>
         <div class="field"><label for="a8w">10. ${t('q_wa')}</label><input id="a8w" dir="ltr" value="${esc(fmtPhone(me.user.phone))}" readonly></div>
-        <div class="field"><label for="a9">11. ${t('q_photo')} <span class="hint">${t('optional')}</span></label><input id="a9" name="photo" type="file" accept="image/*"></div>
+        <div class="field"><label for="a9">11. ${t('q_photo')} <span class="hint">${t('optional')}</span></label><input id="a9" name="photo" type="file" accept="image/*" multiple><div class="thumbs post-thumbs" id="pthumbs"></div></div>
         <div class="field"><label for="a10">12. ${t('q_details')} <span class="hint">${t('q_details_hint')} <span id="cnt">0</span>/500</span></label>
           <textarea id="a10" name="details" maxlength="500" rows="4" placeholder="${esc(t('eg_details'))}"></textarea></div>
         <h3>${t('preview')}</h3>
@@ -379,8 +422,8 @@
       </form></section>`;
     const f = $('#f');
     if (!f) return;
-    let photoBlob = null;
-    let photoURL = '';
+    let photoBlobs = [];
+    let photoURLs = [];
     const preview = () => {
       const fd = new FormData(f);
       const buy = fd.get('ad_type') === 'buy';
@@ -389,24 +432,30 @@
       $('#regField').hidden = buy;
       $('#a3r').required = !buy;
       $('#cnt').textContent = String((fd.get('details') || '').length);
+      const other = fd.get('price_term') === 'other';
+      $('#a5o').hidden = !other;
+      $('#a5o').required = other;
+      const term = other ? (fd.get('price_term_other') || '') : (fd.get('price_term') || '');
       const a = {
         ad_type: fd.get('ad_type'), id: 0, product: fd.get('product') || t('product_name'), specification: fd.get('specification'), origin: fd.get('origin'),
-        region: buy ? '' : fd.get('region'), quantity: fd.get('quantity') || '—', price: fd.get('price'), location: fd.get('location') || '—', payment: fd.get('payment') || '—',
-        whatsapp: me.user.phone, photo: photoURL || null, approved_at: Date.now(),
+        region: buy ? '' : fd.get('region'), quantity: fd.get('quantity') || '—', price: fd.get('price'), price_term: term, location: fd.get('location') || '—', payment: fd.get('payment') || '—',
+        whatsapp: me.user.phone, photos: photoURLs, approved_at: Date.now(),
       };
       $('#pv').innerHTML = noteHTML(a, 1);
     };
     f.addEventListener('input', preview);
     f.addEventListener('change', preview);
     $('#a9').addEventListener('change', async (e) => {
-      const file = e.target.files[0];
-      photoBlob = null; photoURL = '';
-      if (file) {
+      const files = [...e.target.files];
+      photoBlobs = []; photoURLs = [];
+      msg($('#m'), files.length > 3 ? t('photos_max') : '', true);
+      for (const file of files.slice(0, 3)) {
         try {
-          photoBlob = await resizeImage(file);
-          photoURL = URL.createObjectURL(photoBlob);
+          const b = await resizeImage(file);
+          photoBlobs.push(b); photoURLs.push(URL.createObjectURL(b));
         } catch (err) { msg($('#m'), t('photo_bad')); }
       }
+      $('#pthumbs').innerHTML = photoURLs.map((u) => `<span class="thumb"><img src="${u}" alt=""></span>`).join('');
       preview();
     });
     preview();
@@ -414,7 +463,7 @@
       e.preventDefault();
       const fd = new FormData(f);
       fd.delete('photo');
-      if (photoBlob) fd.append('photo', photoBlob, 'photo.jpg');
+      photoBlobs.forEach((b, k) => fd.append('photo', b, 'photo' + (k + 1) + '.jpg'));
       $('#go').disabled = true;
       $('#go').textContent = t('posting');
       try {
@@ -471,8 +520,8 @@
         ${me.credits.map((c) => `<tr><td>${t('plan_' + c.plan)}</td><td>${c.ads_total}</td><td>${c.ads_used}</td><td>${statusBadge(c.status)}</td><td>${c.plan === 'free' ? t('no_expiry') : fmtDate(c.expires_at)}</td></tr>`).join('') || `<tr><td colspan="5">${t('no_plans')}</td></tr>`}
       </tbody></table></div>
       <h3>${t('my_ads')}</h3>
-      <div class="tbl"><table class="list"><thead><tr><th>${t('th_type')}</th><th>${t('th_product')}</th><th>${t('th_market')}</th><th>${t('th_qty')}</th><th>${t('th_price')}</th><th>${t('th_status')}</th><th>${t('th_posted')}</th><th>${t('th_leaves')}</th></tr></thead><tbody>
-        ${me.ads.map((a) => `<tr><td>${a.ad_type === 'buy' ? t('type_buy') : t('type_sale')}</td><td>${esc(L(a, 'product'))}</td><td>${esc(regionName(a.region)) || '—'}</td><td>${esc(a.quantity)}</td><td>${esc(a.price)}</td><td>${statusBadge(a.status, a.expires_at)}</td><td>${fmtDate(a.created_at)}</td><td>${fmtDate(a.expires_at)}</td></tr>`).join('') || `<tr><td colspan="8">${t('no_ads_yet')}</td></tr>`}
+      <div class="tbl"><table class="list"><thead><tr><th>${t('th_type')}</th><th>${t('th_product')}</th><th>${t('th_market')}</th><th>${t('th_qty')}</th><th>${t('th_price')}</th><th>${t('th_status')}</th><th>${t('th_posted')}</th><th>${t('th_leaves')}</th><th></th></tr></thead><tbody>
+        ${me.ads.filter((a) => a.status !== 'deleted').map((a) => `<tr><td>${a.ad_type === 'buy' ? t('type_buy') : t('type_sale')}</td><td>${esc(L(a, 'product'))}</td><td>${esc(regionName(a.region)) || '—'}</td><td>${esc(a.quantity)}</td><td>${esc(a.price)}</td><td>${statusBadge(a.status, a.expires_at)}</td><td>${fmtDate(a.created_at)}</td><td>${fmtDate(a.expires_at)}</td><td>${a.status === 'pending' || (a.status === 'approved' && a.expires_at > Date.now()) ? `<button class="btn btn-red btn-sm" data-del="${a.id}">${t('delete_ad')}</button>` : ''}</td></tr>`).join('') || `<tr><td colspan="9">${t('no_ads_yet')}</td></tr>`}
       </tbody></table></div>
     </section>`;
     $('#out').onclick = logout;
@@ -480,6 +529,13 @@
     if (ca) ca.onclick = async () => {
       try { const th = await postJSON('/threads', { admin: true }); location.hash = '#/messages/' + th.id; } catch (e) { msg($('#m'), e.message); }
     };
+    view.querySelectorAll('[data-del]').forEach((b) => {
+      b.onclick = async () => {
+        if (!confirm(t('delete_confirm'))) return;
+        try { const r = await deleteAd(b.dataset.del); viewAccount(); msg($('#m'), r.refunded ? t('deleted_refund') : t('deleted_ok'), true); loadStats(); loadCategories(); }
+        catch (err) { msg($('#m'), err.message); }
+      };
+    });
     view.querySelectorAll('.payf').forEach((f) => {
       f.onsubmit = async (e) => {
         e.preventDefault();
@@ -584,10 +640,16 @@
     view.innerHTML = `<section class="panel wide">
       <div class="row" style="justify-content:space-between"><h2>Admin</h2><div class="row"><a class="btn btn-line" href="#/messages">Messages${unread ? ' (' + unread + ')' : ''}</a><a href="#/account">My account</a></div></div>
       <div class="balance">
+        <div class="stat"><b>${s.visits_today}</b><span>site visits today</span></div>
+        <div class="stat"><b>${s.visits_week}</b><span>site visits this week</span></div>
+        <div class="stat"><b>${s.visits_total}</b><span>site visits total</span></div>
+        <div class="stat"><b>${s.users}</b><span>accounts total</span></div>
+        <div class="stat"><b>${s.users_today}</b><span>new accounts today</span></div>
+      </div>
+      <div class="balance">
         <div class="stat"><b>${s.pending_ads}</b><span>ads waiting approval</span></div>
         <div class="stat"><b>${s.pending_payments}</b><span>payments to check</span></div>
         <div class="stat"><b>${s.live_ads}</b><span>ads live now</span></div>
-        <div class="stat"><b>${s.users}</b><span>sellers</span></div>
         <div class="stat"><b>AED ${aed(s.income_usd_30d)}</b><span>sales last 30 days ($${s.income_usd_30d})</span></div>
         <div class="stat"><b>AED ${aed(s.income_usd)}</b><span>total sales ($${s.income_usd})</span></div>
       </div>
@@ -601,6 +663,8 @@
       <h3>Ads waiting approval</h3>
       ${d.pending_ads.map((a) => `<div class="pending-card">${noteHTML({ ...a, approved_at: null, id: 0 })}<div>
           <p><b>Seller:</b> ${esc(a.seller)}${a.company ? ' · ' + esc(a.company) : ''}</p>
+          ${a.specification ? `<p><b>Specification:</b> ${esc(a.specification)}</p>` : ''}
+          ${(a.photos || []).length > 1 ? `<p class="small">${a.photos.length} photos (tap the note on the board to see all)</p>` : ''}
           <p class="small">Posted ${fmtDate(a.created_at)}${a.region ? ' · Market: ' + esc(regionName(a.region)) : ''}</p>
           ${a.details ? `<p><b>More details:</b><br><span class="details">${esc(a.details)}</span></p>` : ''}
           ${a.ai_note ? `<p class="msg err">${esc(a.ai_note)}</p>` : ''}
@@ -738,6 +802,7 @@
     wireNav();
     await Promise.all([refreshMe(), loadCategories(), loadStats()]);
     window.addEventListener('hashchange', route);
+    countVisit();
     route();
     setInterval(() => { if (me) refreshUnread(); }, 60000);
   }
