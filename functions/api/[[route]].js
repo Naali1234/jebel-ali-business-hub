@@ -1,7 +1,7 @@
 // Jebel Ali Business Hub - API (Cloudflare Pages Functions)
 // Bindings needed: DB (D1 database). Variables: ADMIN_PHONE, PAYONEER_LINK_BASIC,
 // PAYONEER_LINK_PRO, ANTHROPIC_API_KEY (secret, optional), AI_MODEL (optional).
- 
+
 const DAY = 86400000;
 const AD_DAYS = 3;
 const PLAN_DAYS = 90;
@@ -18,57 +18,57 @@ const REGIONS = [
 const REGION_KEYS = REGIONS.map((r) => r[0]);
 const MAX_PHOTO_BYTES = 1500000;
 const PAGE_SIZE = 24;
- 
+
 // ---------- helpers ----------
 const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', ...headers } });
 const fail = (msg, status = 400) => json({ error: msg }, status);
- 
+
 function clean(v, max = 80) {
   return String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 }
- 
+
 function normPhone(p) {
   const digits = String(p || '').replace(/\D/g, '');
   if (digits.length < 8 || digits.length > 15) return null;
   return '+' + digits;
 }
- 
+
 function hex(buf) {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
- 
+
 function randomHex(n = 32) {
   const a = new Uint8Array(n);
   crypto.getRandomValues(a);
   return hex(a);
 }
- 
+
 async function hashPassword(password, saltHex) {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
   const salt = new Uint8Array(saltHex.match(/.{2}/g).map((h) => parseInt(h, 16)));
   const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 10000 }, key, 256);
   return hex(bits);
 }
- 
+
 function toBase64(bytes) {
   let bin = '';
   const chunk = 0x8000;
   for (let i = 0; i < bytes.length; i += chunk) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
   return btoa(bin);
 }
- 
+
 function fromBase64(b64) {
   const bin = atob(b64);
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
 }
- 
+
 function titleCase(t) {
   return String(t || '').toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
 }
- 
+
 // Short category name (1-2 words) used for the Categories menu
 function guessCategory(product) {
   const t = String(product || '').toLowerCase();
@@ -82,22 +82,22 @@ function guessCategory(product) {
   const word = t.replace(/[^a-z\s]/g, ' ').trim().split(/\s+/).filter((w) => w.length > 2)[0];
   return word ? titleCase(word) : 'Other';
 }
- 
+
 function cleanCategory(c) {
   const v = titleCase(clean(c, 24).replace(/[^\p{L}\s&-]/gu, '').trim());
   return v || 'Other';
 }
- 
+
 function getCookie(request, name) {
   const c = request.headers.get('cookie') || '';
   const m = c.match(new RegExp('(?:^|; )' + name + '=([^;]+)'));
   return m ? m[1] : null;
 }
- 
+
 function sessionCookie(token, maxAgeSec) {
   return `jabh_s=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAgeSec}`;
 }
- 
+
 async function currentUser(request, env) {
   const token = getCookie(request, 'jabh_s');
   if (!token) return null;
@@ -108,7 +108,7 @@ async function currentUser(request, env) {
   row.is_admin = !!env.ADMIN_PHONE && normPhone(env.ADMIN_PHONE) === row.phone;
   return row;
 }
- 
+
 async function adsLeft(env, userId) {
   const now = Date.now();
   const r = await env.DB.prepare(
@@ -116,12 +116,12 @@ async function adsLeft(env, userId) {
   ).bind(userId, now).first();
   return { left: r ? r.left_ads : 0, next_expiry: r ? r.next_expiry : null };
 }
- 
+
 function parseI18n(v) {
   if (!v) return null;
   try { return JSON.parse(v); } catch (e) { return null; }
 }
- 
+
 function publicAd(a) {
   return {
     id: a.id,
@@ -150,7 +150,7 @@ function publicAd(a) {
     status: a.status,
   };
 }
- 
+
 // ---------- AI (Claude Haiku): tidy the text, pick a category, check the photo ----------
 function pickTranslations(out) {
   const keys = ['product', 'specification', 'origin', 'location', 'payment', 'details', 'category'];
@@ -167,7 +167,7 @@ function pickTranslations(out) {
   }
   return Object.keys(res).length ? JSON.stringify(res) : null;
 }
- 
+
 async function aiTidy(env, fields, photos) {
   const photo = photos && photos.length ? photos[0] : null;
   const fallback = { ...fields, category: guessCategory(`${fields.product} ${fields.specification}`), photos_ok: (photos || []).map(() => true), reason: '', i18n: null };
@@ -183,7 +183,7 @@ Also translate into Arabic ("ar") and Simplified Chinese ("zh") the fields produ
 In the translations keep numbers, prices, units (MT, KG, $), grades and codes (ICUMSA 45, LC, TT, SBLC, CIF, FOB, SGS) exactly as they are; translate empty values as empty.
 Reply with JSON only, no other text, with keys: product, specification, origin, quantity, price, location, payment, details, category, photos_ok, reason, ar, zh
 (ar and zh are objects with keys product, specification, origin, location, payment, details, category).
- 
+
 Seller details:
 ${JSON.stringify(fields)}`;
   const content = [];
@@ -225,7 +225,7 @@ ${JSON.stringify(fields)}`;
     return fallback;
   }
 }
- 
+
 // ---------- schema upgrades (run once per server start; harmless if already done) ----------
 let schemaReady = false;
 async function ensureSchema(env) {
@@ -236,7 +236,7 @@ async function ensureSchema(env) {
   schemaReady = true;
 }
 const PRICE_TERMS = ['CIF', 'FOB', 'EXW', 'COD'];
- 
+
 // ---------- routes ----------
 export async function onRequest(context) {
   const { request, env, params } = context;
@@ -256,7 +256,7 @@ export async function onRequest(context) {
         pay_links: { basic: env.PAYONEER_LINK_BASIC || '', pro: env.PAYONEER_LINK_PRO || '' },
       });
     }
- 
+
     if (method === 'GET' && path === '/ads') {
       const url = new URL(request.url);
       const page = Math.max(0, parseInt(url.searchParams.get('page') || '0', 10) || 0);
@@ -283,7 +283,7 @@ export async function onRequest(context) {
       const more = results.length > PAGE_SIZE;
       return json({ ads: results.slice(0, PAGE_SIZE).map(publicAd), more });
     }
- 
+
     if (method === 'GET' && parts[0] === 'ads' && parts[1]) {
       const id = parseInt(parts[1], 10);
       const a = await env.DB.prepare(
@@ -292,7 +292,7 @@ export async function onRequest(context) {
       if (!a) return fail('This ad is no longer on the board.', 404);
       return json({ ad: publicAd(a) });
     }
- 
+
     if (method === 'GET' && path === '/stats') {
       const now = Date.now();
       const r = await env.DB.prepare(
@@ -300,9 +300,11 @@ export async function onRequest(context) {
       ).bind(now - DAY, now).first();
       return json({ live: r ? r.live : 0, markets: r ? r.markets : 0, new_today: r ? (r.new_today || 0) : 0 });
     }
- 
+
     // Site visits (one count per browser session), stored per day in Qatar time
     if (method === 'POST' && path === '/visit') {
+      const who = await currentUser(request, env);
+      if (who && who.is_admin) return json({ ok: true, skipped: true });
       const day = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
       await env.DB.batch([
         env.DB.prepare('CREATE TABLE IF NOT EXISTS visits (day TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0)'),
@@ -310,14 +312,14 @@ export async function onRequest(context) {
       ]);
       return json({ ok: true });
     }
- 
+
     if (method === 'GET' && path === '/categories') {
       const { results } = await env.DB.prepare(
         "SELECT category AS name, COUNT(*) AS n, MAX(i18n) AS i18n FROM ads WHERE status = 'approved' AND expires_at > ? GROUP BY LOWER(category) ORDER BY category"
       ).bind(Date.now()).all();
       return json({ categories: results.map((c) => ({ name: c.name, n: c.n, i18n: parseI18n(c.i18n) })) });
     }
- 
+
     if (method === 'GET' && parts[0] === 'photo' && parts[1]) {
       const id = parseInt(parts[1], 10);
       const p = await env.DB.prepare('SELECT mime, data FROM photos WHERE id = ?').bind(id).first();
@@ -326,7 +328,7 @@ export async function onRequest(context) {
         headers: { 'content-type': p.mime, 'cache-control': 'public, max-age=86400' },
       });
     }
- 
+
     // ----- account -----
     if (method === 'POST' && path === '/signup') {
       const b = await request.json();
@@ -357,7 +359,7 @@ export async function onRequest(context) {
       await env.DB.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)').bind(token, userId, now + 30 * DAY).run();
       return json({ ok: true, free_ad: !used }, 200, { 'set-cookie': sessionCookie(token, 30 * 86400) });
     }
- 
+
     if (method === 'POST' && path === '/login') {
       const b = await request.json();
       const phone = normPhone(b.phone);
@@ -374,15 +376,15 @@ export async function onRequest(context) {
       ]);
       return json({ ok: true }, 200, { 'set-cookie': sessionCookie(token, 30 * 86400) });
     }
- 
+
     if (method === 'POST' && path === '/logout') {
       const token = getCookie(request, 'jabh_s');
       if (token) await env.DB.prepare('DELETE FROM sessions WHERE token = ?').bind(token).run();
       return json({ ok: true }, 200, { 'set-cookie': sessionCookie('', 0) });
     }
- 
+
     const user = await currentUser(request, env);
- 
+
     if (method === 'GET' && path === '/me') {
       if (!user) return json({ user: null });
       const bal = await adsLeft(env, user.id);
@@ -390,9 +392,9 @@ export async function onRequest(context) {
       const { results: ads } = await env.DB.prepare('SELECT * FROM ads WHERE user_id = ? ORDER BY created_at DESC LIMIT 100').bind(user.id).all();
       return json({ user, balance: bal, credits, ads: ads.map(publicAd) });
     }
- 
+
     if (!user) return fail('Please log in first.', 401);
- 
+
     if (method === 'POST' && path === '/plans/request') {
       const b = await request.json();
       const plan = PLANS[b.plan];
@@ -403,7 +405,7 @@ export async function onRequest(context) {
         .bind(user.id, b.plan, plan.ads, plan.usd, ref, Date.now()).run();
       return json({ ok: true });
     }
- 
+
     if (method === 'POST' && path === '/ads') {
       const form = await request.formData();
       const adType = form.get('ad_type') === 'buy' ? 'buy' : 'sale';
@@ -431,7 +433,7 @@ export async function onRequest(context) {
         "SELECT id FROM credits WHERE user_id = ? AND status = 'active' AND ads_used < ads_total AND (expires_at IS NULL OR expires_at > ?) ORDER BY (expires_at IS NULL), expires_at ASC LIMIT 1"
       ).bind(user.id, now).first();
       if (!credit) return fail('You have no ads left. Please choose a plan.', 402);
- 
+
       const photos = [];
       for (const file of form.getAll('photo').slice(0, 3)) {
         if (!file || typeof file !== 'object' || !file.size) continue;
@@ -440,7 +442,7 @@ export async function onRequest(context) {
         if (!mime) return fail('Photo must be JPG, PNG or WEBP.');
         photos.push({ mime, b64: toBase64(new Uint8Array(await file.arrayBuffer())) });
       }
- 
+
       const ai = await aiTidy(env, fields, photos);
       const photoIds = [];
       let removed = 0;
@@ -451,17 +453,17 @@ export async function onRequest(context) {
       }
       const note = removed ? `${removed === 1 ? 'Photo' : removed + ' photos'} removed by AI check: ` + (ai.reason || 'did not match the product') : '';
       const photoId = photoIds[0] || null;
- 
+
       // Use one ad from the balance (only if still available)
       const upd = await env.DB.prepare('UPDATE credits SET ads_used = ads_used + 1 WHERE id = ? AND ads_used < ads_total').bind(credit.id).run();
       if (!upd.meta.changes) return fail('You have no ads left. Please choose a plan.', 402);
- 
+
       const r = await env.DB.prepare(
         "INSERT INTO ads (user_id, credit_id, ad_type, region, product, specification, origin, quantity, price, price_term, location, payment, details, i18n, whatsapp, category, photo_id, photo2_id, photo3_id, ai_note, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)"
       ).bind(user.id, credit.id, adType, region, ai.product, ai.specification, ai.origin, ai.quantity, ai.price, priceTerm, ai.location, ai.payment, ai.details, ai.i18n, user.phone, ai.category, photoId, photoIds[1] || null, photoIds[2] || null, note, now).run();
       return json({ ok: true, id: r.meta.last_row_id, note, translated: !!ai.i18n });
     }
- 
+
     // Delete an ad: the seller (own ads) or the admin (any ad)
     if (method === 'POST' && parts[0] === 'ads' && parts[1] && parts[2] === 'delete') {
       const id = parseInt(parts[1], 10);
@@ -477,21 +479,21 @@ export async function onRequest(context) {
       await env.DB.batch(ops);
       return json({ ok: true, refunded: ad.status === 'pending' });
     }
- 
+
     // ----- messages -----
     const adminId = async () => {
       if (!env.ADMIN_PHONE) return null;
       const r = await env.DB.prepare('SELECT id FROM users WHERE phone = ?').bind(normPhone(env.ADMIN_PHONE)).first();
       return r ? r.id : null;
     };
- 
+
     if (method === 'GET' && path === '/unread') {
       const r = await env.DB.prepare(
         'SELECT COUNT(*) AS n FROM messages m JOIN threads t ON t.id = m.thread_id WHERE (t.user_a = ? OR t.user_b = ?) AND m.sender_id != ? AND m.read_at IS NULL'
       ).bind(user.id, user.id, user.id).first();
       return json({ unread: r ? r.n : 0 });
     }
- 
+
     if (method === 'GET' && path === '/threads') {
       const { results } = await env.DB.prepare(
         `SELECT t.*, u.name AS other_name, u.company AS other_company,
@@ -503,7 +505,7 @@ export async function onRequest(context) {
       const aid = await adminId();
       return json({ threads: results.map((t) => ({ ...t, with_admin: t.ad_id === null && (t.user_a === aid || t.user_b === aid) })) });
     }
- 
+
     if (method === 'POST' && path === '/threads') {
       const b = await request.json();
       const now = Date.now();
@@ -528,7 +530,7 @@ export async function onRequest(context) {
         .bind(adId, title, user.id, other, now, now).run();
       return json({ id: r.meta.last_row_id });
     }
- 
+
     if (parts[0] === 'threads' && parts[1]) {
       const id = parseInt(parts[1], 10);
       const t = await env.DB.prepare('SELECT * FROM threads WHERE id = ? AND (user_a = ? OR user_b = ?)').bind(id, user.id, user.id).first();
@@ -559,12 +561,12 @@ export async function onRequest(context) {
         return json({ ok: true });
       }
     }
- 
+
     // ----- admin -----
     if (parts[0] === 'admin') {
       if (!user.is_admin) return fail('Admin only.', 403);
       const now = Date.now();
- 
+
       if (method === 'GET' && path === '/admin/stats') {
         const qatar = (t) => new Date(t + 3 * 3600000).toISOString().slice(0, 10);
         const today = qatar(now);
@@ -578,7 +580,7 @@ export async function onRequest(context) {
           accounts: { total: u.total || 0, today: u.today || 0 },
         });
       }
- 
+
       if (method === 'GET' && path === '/admin/summary') {
         // Housekeeping: delete photos of ads that expired more than a day ago
         const oldAds = "((status = 'approved' AND expires_at < ?) OR status = 'rejected')";
@@ -586,7 +588,7 @@ export async function onRequest(context) {
           await env.DB.prepare(`DELETE FROM photos WHERE id IN (SELECT ${col} FROM ads WHERE ${col} IS NOT NULL AND ${oldAds})`).bind(now - DAY).run();
           await env.DB.prepare(`UPDATE ads SET ${col} = NULL WHERE ${col} IS NOT NULL AND ${oldAds}`).bind(now - DAY).run();
         }
- 
+
         const q = async (sql, ...a) => (await env.DB.prepare(sql).bind(...a).first()) || {};
         const qatarDay = (t) => new Date(t + 3 * 3600000).toISOString().slice(0, 10);
         const today = qatarDay(now);
@@ -610,13 +612,27 @@ export async function onRequest(context) {
         const { results: pendingPay } = await env.DB.prepare(
           "SELECT c.*, u.name, u.phone, u.company FROM credits c JOIN users u ON u.id = c.user_id WHERE c.status = 'pending' ORDER BY c.created_at ASC LIMIT 100"
         ).all();
+        const { results: liveAds } = await env.DB.prepare(
+          "SELECT a.*, u.name AS seller, u.company FROM ads a JOIN users u ON u.id = a.user_id WHERE a.status = 'approved' AND a.expires_at > ? - 7 * 86400000 ORDER BY a.expires_at ASC LIMIT 200"
+        ).bind(now).all();
         return json({
           stats,
+          live_ads: liveAds.map((a) => ({ ...publicAd(a), seller: a.seller, company: a.company })),
           pending_ads: pendingAds.map((a) => ({ ...publicAd(a), seller: a.seller, company: a.company, ai_note: a.ai_note })),
           pending_payments: pendingPay,
         });
       }
- 
+
+      if (method === 'POST' && parts[1] === 'ads' && parts[2] && parts[3] === 'extend') {
+        const id = parseInt(parts[2], 10);
+        const days = Math.min(30, Math.max(1, parseInt((await request.json().catch(() => ({}))).days || '3', 10) || 3));
+        const ad = await env.DB.prepare("SELECT id, expires_at FROM ads WHERE id = ? AND status = 'approved'").bind(id).first();
+        if (!ad) return fail('Ad not found.', 404);
+        const newEnd = Math.max(ad.expires_at || 0, now) + days * DAY;
+        await env.DB.prepare('UPDATE ads SET expires_at = ? WHERE id = ?').bind(newEnd, id).run();
+        return json({ ok: true, expires_at: newEnd });
+      }
+
       if (method === 'POST' && parts[1] === 'ads' && parts[2]) {
         const id = parseInt(parts[2], 10);
         const b = await request.json();
@@ -641,7 +657,7 @@ export async function onRequest(context) {
         } else return fail('Unknown action.');
         return json({ ok: true });
       }
- 
+
       if (method === 'POST' && parts[1] === 'credits' && parts[2]) {
         const id = parseInt(parts[2], 10);
         const b = await request.json();
@@ -655,12 +671,11 @@ export async function onRequest(context) {
         } else return fail('Unknown action.');
         return json({ ok: true });
       }
- 
+
     }
- 
+
     return fail('Not found.', 404);
   } catch (err) {
     return fail('Something went wrong. Please try again.', 500);
   }
 }
- 
