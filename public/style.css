@@ -400,4 +400,11 @@ main { padding-top: 16px; }
 /* v16 (40): no pin on the notes */
 .pin { display: none; }
 .board { row-gap: 14px; }
- 
+ /* keep the header below the phone's status bar */
+@media (max-width: 820px) {
+  .hdr { --top: env(safe-area-inset-top, 0px); padding-top: var(--top); }
+  .acct-box { top: calc(var(--top) + 6px); }
+}
+@media (max-width: 820px) and (display-mode: standalone) {
+  .hdr { --top: max(env(safe-area-inset-top, 0px), 30px); }
+}
